@@ -919,6 +919,16 @@
     lobby: "/lobby and /hub send players to the server named lobby.",
   };
 
+  const ENGINE_REFINE_CHIPS = [
+    "Add homes with a 3 second warmup",
+    "Add an economy with coins",
+    "Add kill stats with a scoreboard",
+    "Add death chests",
+    "Add a 15 second combat tag",
+    "Add bounties",
+    "Make the cooldown 30 seconds",
+  ];
+
   function engineBlocked(platform) {
     return !!state.serverConfig?.engine && platform === "fabric";
   }
@@ -929,6 +939,13 @@
     $("#ai-settings").classList.toggle("hidden", engine);
     const note = $("#engine-note");
     if (!engine) { note.classList.add("hidden"); return; }
+    $("#hero-sub").textContent = "Complete Paper, Spigot and Velocity plugins, assembled from tested modules that compile. Every number and message is configurable.";
+    $("#refine-sub").textContent = "· e.g. “make the heal cooldown 10 seconds”, “add homes” or “remove fly”";
+    $("#how").innerHTML = `<li><b>Read</b>: finds the features in your description and their numbers (cooldowns, limits, chances, item abilities).</li>
+      <li><b>Assemble</b>: builds the plugin from tested, compile-checked Java modules in your package.</li>
+      <li><b>Check</b>: automatic checks on plugin.yml, packages and commands.</li>
+      <li><b>Report</b>: lists anything in your request that isn't in the library yet.</li>`;
+    $("#refine-chips").innerHTML = ENGINE_REFINE_CHIPS.map((c) => `<button type="button" class="chip small" data-refine="${esc(c)}">${esc(c)}</button>`).join("");
     const feats = state.platform === "velocity" ? cfg.engineFeatures.velocity : cfg.engineFeatures.bukkit;
     note.innerHTML = `<b>Built-in engine:</b> builds from a library of tested, compile-checked features and tells you if part of your request isn't covered. Click a feature to add it:<br>` +
       feats.map((f) => `<span class="feat" data-feat="${esc(f.id)}">${esc(f.title)}</span>`).join("");

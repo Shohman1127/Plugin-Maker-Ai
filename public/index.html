@@ -46,7 +46,7 @@
   <section class="builder" aria-label="Project builder">
     <div class="hero">
       <h1>Describe it. Get a working plugin.</h1>
-      <p>Full source code for Paper, Spigot, Fabric and Velocity. Planned, written, reviewed and checked by the AI.</p>
+      <p id="hero-sub">Full source code for Paper, Spigot, Fabric and Velocity. Planned, written, reviewed and checked by the AI.</p>
     </div>
 
     <form id="form" autocomplete="off" novalidate>
@@ -266,7 +266,7 @@
       </div>
       <h2>Your project will appear here</h2>
       <p>Every generation runs four stages:</p>
-      <ul class="how">
+      <ul class="how" id="how">
         <li><b>Plan</b>: features, commands, permissions and config with real numbers.</li>
         <li><b>Write</b>: every Java class and resource file, in the right package.</li>
         <li><b>Review</b>: automatic checks plus an AI review that fixes bugs.</li>
@@ -344,7 +344,7 @@
       <div class="tab-body hidden" data-body="info"><div class="info-grid" id="info"></div></div>
 
       <form class="refine" id="refine">
-        <div class="refine-title">Change something <span class="muted">· the AI edits only what's needed</span></div>
+        <div class="refine-title">Change something <span class="muted" id="refine-sub">· the AI edits only what's needed</span></div>
         <div class="chips" id="refine-chips"></div>
         <div class="refine-row">
           <textarea id="refine-text" rows="2" maxlength="4000" placeholder="e.g. Add a /heal reload command and make the cooldown 30 seconds"></textarea>
