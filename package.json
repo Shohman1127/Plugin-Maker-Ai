@@ -1,0 +1,13 @@
+{
+  "name": "mc-generator",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Describe a Minecraft plugin or mod and get generated project files",
+  "scripts": {
+    "start": "node server.js"
+  },
+  "dependencies": {
+    "express": "^4.21.0"
+  }
+}

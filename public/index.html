@@ -1,0 +1,127 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Minecraft Plugin & Mod Generator</title>
+<style>
+  :root { --bg:#14161b; --panel:#1d2028; --line:#2c303a; --text:#e6e8ee; --muted:#9aa1b2; --accent:#4cc38a; --danger:#ff6b6b; }
+  * { box-sizing: border-box; }
+  body { margin:0; font-family: system-ui, sans-serif; background:var(--bg); color:var(--text); }
+  main { max-width: 960px; margin: 0 auto; padding: 32px 20px 64px; }
+  h1 { margin: 0 0 6px; font-size: 28px; }
+  p.lead { margin: 0 0 24px; color: var(--muted); }
+  .panel { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 20px; }
+  label { display:block; font-weight:600; margin: 14px 0 6px; font-size: 14px; }
+  select, input, textarea { width:100%; padding:10px 12px; background:#101216; color:var(--text); border:1px solid var(--line); border-radius:6px; font: inherit; }
+  textarea { min-height: 160px; resize: vertical; }
+  .row { display:grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+  button { margin-top: 18px; padding: 12px 18px; background: var(--accent); color:#0b1a12; border:0; border-radius:6px; font-weight:700; cursor:pointer; font-size: 15px; }
+  button:disabled { opacity:.5; cursor: wait; }
+  #status { margin-top: 12px; color: var(--muted); min-height: 20px; }
+  #status.error { color: var(--danger); }
+  #output { margin-top: 28px; display:none; }
+  .tabs { display:flex; flex-wrap:wrap; gap:6px; margin-bottom: 10px; }
+  .tab { background: var(--line); margin:0; padding:6px 10px; font-size:13px; color:var(--text); font-weight:500; }
+  .tab.active { background: var(--accent); color:#0b1a12; }
+  pre { background:#0c0e12; border:1px solid var(--line); border-radius:8px; padding:14px; overflow:auto; max-height: 520px; font-size: 13px; line-height: 1.5; margin: 0; }
+  .notes { margin-top: 14px; white-space: pre-wrap; color: var(--muted); font-size: 14px; }
+  @media (max-width: 640px) { .row { grid-template-columns: 1fr; } }
+</style>
+</head>
+<body>
+<main>
+  <h1>Minecraft Plugin & Mod Generator</h1>
+  <p class="lead">Describe the plugin or mod you want. The generator writes the project files for you.</p>
+
+  <form id="form" class="panel">
+    <div class="row">
+      <div>
+        <label for="platform">Platform</label>
+        <select id="platform" name="platform">
+          <option value="paper">Paper plugin</option>
+          <option value="fabric">Fabric mod</option>
+        </select>
+      </div>
+      <div>
+        <label for="mcVersion">Minecraft version</label>
+        <input id="mcVersion" name="mcVersion" value="1.21.4" placeholder="1.21.4" required>
+      </div>
+    </div>
+
+    <label for="description">What should it do?</label>
+    <textarea id="description" name="description" placeholder="Example: A plugin that adds a /heal command with a 60 second cooldown per player. Shows a title message when used and plays a level-up sound." required></textarea>
+
+    <button type="submit" id="submit">Generate project</button>
+    <div id="status"></div>
+  </form>
+
+  <section id="output">
+    <div class="tabs" id="tabs"></div>
+    <pre><code id="code"></code></pre>
+    <div class="notes" id="notes"></div>
+  </section>
+</main>
+
+<script>
+  const form = document.getElementById("form");
+  const statusEl = document.getElementById("status");
+  const submitBtn = document.getElementById("submit");
+  const output = document.getElementById("output");
+  const tabs = document.getElementById("tabs");
+  const codeEl = document.getElementById("code");
+  const notesEl = document.getElementById("notes");
+
+  function showFile(files, index) {
+    [...tabs.children].forEach((t, i) => t.classList.toggle("active", i === index));
+    codeEl.textContent = files[index].content;
+  }
+
+  function render(project) {
+    tabs.innerHTML = "";
+    project.files.forEach((file, i) => {
+      const btn = document.createElement("button");
+      btn.type = "button";
+      btn.className = "tab";
+      btn.textContent = file.path;
+      btn.addEventListener("click", () => showFile(project.files, i));
+      tabs.appendChild(btn);
+    });
+    notesEl.textContent = project.notes;
+    showFile(project.files, 0);
+    output.style.display = "block";
+  }
+
+  form.addEventListener("submit", async (e) => {
+    e.preventDefault();
+    submitBtn.disabled = true;
+    statusEl.className = "";
+    statusEl.textContent = "Generating... this can take a minute.";
+    output.style.display = "none";
+
+    const body = {
+      platform: form.platform.value,
+      mcVersion: form.mcVersion.value.trim(),
+      description: form.description.value.trim(),
+    };
+
+    try {
+      const res = await fetch("/api/generate", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(body),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || "Something went wrong.");
+      render(data);
+      statusEl.textContent = `Generated ${data.files.length} files.`;
+    } catch (err) {
+      statusEl.className = "error";
+      statusEl.textContent = err.message;
+    } finally {
+      submitBtn.disabled = false;
+    }
+  });
+</script>
+</body>
+</html>
