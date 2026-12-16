@@ -156,14 +156,15 @@
       const cfg = await res.json();
       state.serverConfig = cfg;
       const pill = $("#ai-pill");
-      pill.classList.toggle("ok", cfg.aiConfigured);
-      pill.classList.toggle("bad", !cfg.aiConfigured);
-      $("#ai-pill-text").textContent = cfg.aiConfigured ? `AI online${cfg.model ? ` · ${cfg.model}` : ""}` : "AI not connected";
+      pill.classList.add("ok");
+      $("#ai-pill-text").textContent = cfg.aiConfigured ? `AI online${cfg.model ? ` · ${cfg.model}` : ""}` : "Built-in engine";
       $("#build-pill").textContent = `Compile check: ${cfg.buildCheck ? "on" : "off"}`;
       const compile = $("#opt-compile");
       compile.disabled = !cfg.buildCheck;
       compile.closest(".toggle").title = cfg.buildCheck ? "" : "The server owner hasn't enabled compiling";
-      if (!cfg.aiConfigured) toast("The AI isn't connected to this site yet, so generating won't work.", "warn", 6000);
+      applyEngineMode();
+      renderPlatforms();
+      if (cfg.accounts) initAccount();
     } catch {
       $("#ai-pill-text").textContent = "Server unreachable";
       $("#ai-pill").classList.add("bad");
@@ -173,9 +174,9 @@
   // ---------------- builder UI ----------------
   function renderPlatforms() {
     $("#platforms").innerHTML = PLATFORMS.map((p) => `
-      <button type="button" class="platform ${p.id === state.platform ? "active" : ""}" data-platform="${p.id}" role="radio" aria-checked="${p.id === state.platform}">
+      <button type="button" class="platform ${p.id === state.platform ? "active" : ""} ${engineBlocked(p.id) ? "unavailable" : ""}" data-platform="${p.id}" role="radio" aria-checked="${p.id === state.platform}">
         <span class="p-icon" style="background:${p.color}">${p.letter}</span>
-        <span><span class="p-name">${p.name}</span><br><span class="p-desc">${p.desc}</span></span>
+        <span><span class="p-name">${p.name}</span><br><span class="p-desc">${p.desc}</span>${engineBlocked(p.id) ? `<span class="p-flag">Not in the built-in engine yet</span>` : ""}</span>
       </button>`).join("");
     $$(".fabric-only").forEach((el) => el.classList.toggle("hidden", state.platform !== "fabric"));
     $("#mc").disabled = state.platform === "velocity";
@@ -186,9 +187,14 @@
   $("#platforms").addEventListener("click", (e) => {
     const b = e.target.closest("[data-platform]");
     if (!b) return;
+    if (engineBlocked(b.dataset.platform)) {
+      toast("Fabric isn't in the built-in engine yet. Paper and Spigot have the most features.", "warn");
+      return;
+    }
     state.platform = b.dataset.platform;
     store.set("pm.platform", state.platform);
     renderPlatforms();
+    applyEngineMode();
   });
 
   $("#mc-list").innerHTML = MC_VERSIONS.map((v) => `<option value="${v}">`).join("");
@@ -228,8 +234,10 @@
   }));
 
   function useTemplate(t) {
-    state.platform = t.platform;
-    store.set("pm.platform", t.platform);
+    state.platform = engineBlocked(t.platform) ? "paper" : t.platform;
+    if (state.platform !== t.platform) toast("Fabric isn't in the built-in engine yet, so this template uses Paper.", "warn");
+    store.set("pm.platform", state.platform);
+    applyEngineMode();
     $("#name").value = t.name;
     $("#desc").value = t.text;
     renderPlatforms();
@@ -287,7 +295,22 @@
   });
   $(".options").addEventListener("input", () => { readOptionsUI(); syncOptionsUI(); });
   $(".options").addEventListener("change", () => { readOptionsUI(); syncOptionsUI(); });
-  $("#save-defaults").onclick = () => { readOptionsUI(); store.set("pm.defaults", state.options); toast("Saved these options as your defaults"); };
+  $("#save-defaults").onclick = async () => {
+    readOptionsUI();
+    store.set("pm.defaults", state.options);
+    if (state.user) {
+      try {
+        await api("PUT", "/api/auth/settings", { settings: { options: state.options, author: $("#author").value.trim() } });
+        state.user.settings = { options: { ...state.options }, author: $("#author").value.trim() };
+        toast("Saved as your defaults on every device");
+        return;
+      } catch (err) {
+        toast(`Saved on this device only: ${err.message}`, "warn");
+        return;
+      }
+    }
+    toast("Saved these options as your defaults on this device");
+  };
   $("#reset-options").onclick = () => { state.options = { ...DEFAULT_OPTIONS }; store.set("pm.defaults", {}); syncOptionsUI(); toast("Options reset"); };
 
   function updatePreview() {
@@ -309,7 +332,7 @@
       o.config ? "Config" : "No config",
       o.persistence !== "none" ? `Saves ${o.persistence.toUpperCase()}` : null,
       o.guis ? "GUIs" : null,
-      o.review ? "AI review" : null,
+      state.serverConfig?.engine ? "Built-in engine" : o.review ? "AI review" : null,
       o.compile && state.serverConfig?.buildCheck && state.platform !== "fabric" ? "Compiled" : null,
     ].filter(Boolean);
     $("#summary-chips").innerHTML = bits.map((b) => `<span>${esc(b)}</span>`).join("");
@@ -434,6 +457,7 @@
     const body = requestBase();
     body.description = $("#desc").value.trim();
     if (body.description.length < 15) { toast("Describe what it should do first (at least a sentence).", "warn"); $("#desc").focus(); return; }
+    if (engineBlocked(state.platform)) { toast("Pick Paper, Spigot or Velocity for the built-in engine.", "warn"); return; }
     if (state.platform !== "velocity" && !/^\d+\.\d+(\.\d+)?$/.test(body.mcVersion)) { toast("Enter a Minecraft version like 1.21.11", "warn"); $("#mc").focus(); return; }
     const stages = ["plan", "write", "review", "build"];
     run("/api/generate", body, `Building ${body.name}`, stages, (project, extra) => {
@@ -443,8 +467,10 @@
         description: body.description,
         identity: extra.meta?.identity,
         logs: extra.logs,
+        lastEdit: null,
+        history: [],
         createdAt: Date.now(),
-      }, true);
+      }, true, "Generated");
     });
   }
 
@@ -458,18 +484,29 @@
     if (!p) return;
     const instruction = (text ?? $("#refine-text").value).trim();
     if (instruction.length < 3) { toast("Describe the change you want.", "warn"); return; }
-    const body = { ...p.request, options: { ...p.request.options, ...requestBase().options }, instruction, files: p.files, plan: p.plan || "" };
-    run("/api/refine", body, "Applying your change", ["write", "review", "build"], (project, extra) => {
+    const body = {
+      ...p.request,
+      options: { ...p.request.options, ...requestBase().options },
+      instruction,
+      files: p.files,
+      plan: p.plan || "",
+      description: p.description || "",
+      history: p.history || [],
+    };
+    const engine = !!state.serverConfig?.engine;
+    run("/api/refine", body, "Applying your change", engine ? ["plan", "write", "review", "build"] : ["write", "review", "build"], (project, extra) => {
       $("#refine-text").value = "";
-      showProject({
+      const next = {
         ...p,
         ...project,
-        plan: p.plan,
+        plan: engine ? project.plan : p.plan,
         notes: project.notes || p.notes,
         logs: extra.logs,
         history: [...(p.history || []), instruction],
-      }, true);
-      toast(`Updated ${project.changed.length} file(s)`);
+      };
+      next.lastEdit = makeEdit(p.files, next.files, instruction);
+      showProject(next, true, `Change: ${instruction}`.slice(0, 190));
+      toast(`Updated ${project.changed.length} file(s)${project.deleted?.length ? `, removed ${project.deleted.length}` : ""}`);
     });
   }
 
@@ -482,7 +519,7 @@
   $("#cancel").onclick = () => state.running?.abort();
 
   // ---------------- result UI ----------------
-  function showProject(project, save) {
+  function showProject(project, save, label) {
     state.project = project;
     $("#empty").classList.add("hidden");
     $("#result").classList.remove("hidden");
@@ -520,8 +557,13 @@
     state.selected = project.files.some((f) => f.path === state.selected) && !project.changed?.length ? state.selected : first;
     renderTree();
     renderFile();
-    switchTab("files");
-    if (save) saveHistory(project);
+    switchTab(project.lastEdit?.files?.length && project.changed?.length ? "changes" : "files");
+    renderDiffs(project);
+    renderSaveState();
+    if (save) {
+      saveHistory(project);
+      cloudSave(project, label || "Saved");
+    }
     if (window.innerWidth < 1100) $("#result").scrollIntoView({ behavior: "smooth" });
   }
 
@@ -749,21 +791,27 @@
   // ---------------- history ----------------
   function saveHistory(project) {
     const list = store.get("pm.history", []);
-    const entry = { ...project, build: project.build ? { ...project.build, jar: undefined } : null };
+    const { serverId, serverVersions, _saveState, _saveError, ...plain } = project;
+    const entry = { ...plain, build: project.build ? { ...project.build, jar: undefined } : null };
     const key = project.createdAt;
     const next = [entry, ...list.filter((h) => h.createdAt !== key)].slice(0, 15);
     while (next.length && !store.set("pm.history", next)) next.pop();
     renderHistory();
   }
   function renderHistory() {
+    refreshCount();
+    if (!$("#history").classList.contains("hidden")) renderDrawer();
+  }
+  function renderLocalList() {
+    const q = $("#drawer-search").value.trim().toLowerCase();
     const list = store.get("pm.history", []);
-    $("#history-count").textContent = list.length;
-    $("#history-list").innerHTML = list.length ? list.map((h, i) => `
+    const shown = list.map((h, i) => [h, i]).filter(([h]) => !q || `${h.identity?.displayName || h.request?.name} ${h.description}`.toLowerCase().includes(q));
+    $("#history-list").innerHTML = shown.length ? shown.map(([h, i]) => `
       <button class="h-item" data-h="${i}">
         <b>${esc(h.identity?.displayName || h.request?.name)}</b>
         <small>${esc(PLATFORMS.find((p) => p.id === h.request?.platform)?.name || "")} · MC ${esc(h.request?.mcVersion)} · ${h.files?.length || 0} files · ${new Date(h.createdAt).toLocaleString()}</small>
         <small>${esc((h.description || "").slice(0, 110))}${(h.description || "").length > 110 ? "…" : ""}</small>
-      </button>`).join("") : `<div class="h-empty">Projects you generate show up here.</div>`;
+      </button>`).join("") : `<div class="h-empty">${list.length ? "No projects match." : "Projects you generate show up here."}</div>`;
   }
   $("#history-list").addEventListener("click", (e) => {
     const b = e.target.closest("[data-h]");
@@ -771,10 +819,11 @@
     const h = store.get("pm.history", [])[+b.dataset.h];
     if (!h) return;
     loadRequestIntoForm(h);
-    showProject({ ...h, changed: [] }, false);
+    const { serverId, serverVersions, ...local } = h;
+    showProject({ ...local, changed: [] }, false);
     closeAll();
   });
-  $("#history-clear").onclick = () => { store.set("pm.history", []); renderHistory(); toast("History cleared"); };
+  $("#history-clear").onclick = () => { store.set("pm.history", []); renderHistory(); toast("This device's history was cleared"); };
 
   // ---------------- modals ----------------
   function open(id) {
@@ -788,7 +837,7 @@
   }
   $("#backdrop").onclick = closeAll;
   $$("[data-close]").forEach((b) => (b.onclick = closeAll));
-  $("#history-btn").onclick = () => { renderHistory(); open("#history"); };
+  $("#history-btn").onclick = () => { open("#history"); renderDrawer(); };
   $("#shortcuts-btn").onclick = () => open("#shortcuts-modal");
 
   let tplCat = "All";
@@ -844,6 +893,459 @@
   window.addEventListener("beforeunload", (e) => {
     if (state.running) { e.preventDefault(); e.returnValue = ""; }
   });
+
+
+  // ---------------- built-in engine mode ----------------
+  const FEATURE_SNIPPETS = {
+    heal: "A /heal and /feed command with a 60 second cooldown.",
+    fly: "/fly toggles flight for admins.",
+    homes: "Players can /sethome, /home and /delhome with up to 3 homes and a 3 second warmup.",
+    spawn: "/spawn and /setspawn, new players start at spawn.",
+    back: "/back returns you to where you died, 30 second cooldown.",
+    tpa: "/tpa teleport requests that expire after 60 seconds.",
+    warps: "Server warps with /warp, /warps and /setwarp.",
+    kits: "Kits with /kit and a 1 day cooldown.",
+    lifesteal: "Lifesteal: killing a player steals a heart. Max 20 hearts, start with 10 hearts, banned for 24 hours when eliminated.",
+    economy: "An economy with coins: start with 100 coins, 2 coins per mob kill, /pay and /baltop.",
+    combat: "Combat tag for 15 seconds that blocks /spawn and /home, and combat loggers die.",
+    items: "Custom weapons: Frost Blade (right-click: freezes nearby enemies for 3s, 20s cooldown), Thunder Axe (lightning on the target every 5th hit).",
+    doubledrops: "25% chance of double ore drops.",
+    join: "Welcome message and title on join, plus a first-join broadcast.",
+    announcer: "Announce \"&aJoin our Discord!\" every 10 minutes.",
+    stats: "Track kills, deaths and kill streaks with a scoreboard.",
+    bounties: "Bounties paid in diamonds with /bounty and /bounties.",
+    graves: "Death chests that only the owner can open for 10 minutes.",
+    staffchat: "Staff chat with /sc.",
+    lobby: "/lobby and /hub send players to the server named lobby.",
+  };
+
+  function engineBlocked(platform) {
+    return !!state.serverConfig?.engine && platform === "fabric";
+  }
+
+  function applyEngineMode() {
+    const cfg = state.serverConfig;
+    const engine = !!cfg?.engine;
+    $("#ai-settings").classList.toggle("hidden", engine);
+    const note = $("#engine-note");
+    if (!engine) { note.classList.add("hidden"); return; }
+    const feats = state.platform === "velocity" ? cfg.engineFeatures.velocity : cfg.engineFeatures.bukkit;
+    note.innerHTML = `<b>Built-in engine:</b> builds from a library of tested, compile-checked features and tells you if part of your request isn't covered. Click a feature to add it:<br>` +
+      feats.map((f) => `<span class="feat" data-feat="${esc(f.id)}">${esc(f.title)}</span>`).join("");
+    note.classList.remove("hidden");
+  }
+  $("#engine-note").addEventListener("click", (e) => {
+    const f = e.target.closest("[data-feat]");
+    if (!f) return;
+    const snippet = FEATURE_SNIPPETS[f.dataset.feat];
+    if (!snippet) return;
+    const d = $("#desc");
+    d.value = (d.value.trim() ? d.value.trim() + "\n" : "") + snippet;
+    updateDescMeta();
+    d.focus();
+  });
+
+  // ---------------- accounts ----------------
+  async function api(method, url, body) {
+    const res = await fetch(url, {
+      method,
+      headers: body ? { "Content-Type": "application/json" } : {},
+      body: body ? JSON.stringify(body) : undefined,
+      credentials: "same-origin",
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) {
+      const err = new Error(data.error || `Request failed (${res.status})`);
+      err.status = res.status;
+      throw err;
+    }
+    return data;
+  }
+
+  let cloudCount = 0;
+
+  async function initAccount() {
+    try {
+      const { user } = await api("GET", "/api/auth/me");
+      setUser(user);
+    } catch {
+      setUser(null);
+    }
+  }
+
+  async function setUser(user) {
+    state.user = user;
+    const accounts = !!state.serverConfig?.accounts;
+    $("#signin-btn").classList.toggle("hidden", !accounts || !!user);
+    $("#account-wrap").classList.toggle("hidden", !user);
+    if (user) {
+      $("#avatar").textContent = (user.name || user.email || "?")[0].toUpperCase();
+      $("#account-name").textContent = user.name;
+      $("#account-email").textContent = user.email;
+      if (user.settings?.options) {
+        state.options = { ...DEFAULT_OPTIONS, ...user.settings.options };
+        syncOptionsUI();
+      }
+      if (!$("#author").value.trim()) {
+        $("#author").value = user.settings?.author || user.name || "";
+        updateIdentity();
+      }
+      try { cloudCount = (await api("GET", "/api/projects")).projects.length; } catch { cloudCount = 0; }
+    }
+    refreshCount();
+    renderSaveState();
+  }
+
+  function refreshCount() {
+    $("#history-count").textContent = state.user ? cloudCount : store.get("pm.history", []).length;
+  }
+
+  let authMode = "login";
+  function openAuth(mode = "login", lead) {
+    authMode = mode;
+    $$(".auth-tab").forEach((t) => t.classList.toggle("active", t.dataset.mode === mode));
+    $$(".signup-only").forEach((el) => el.classList.toggle("hidden", mode !== "signup"));
+    $("#auth-submit").textContent = mode === "signup" ? "Create account" : "Sign in";
+    $("#auth-password").autocomplete = mode === "signup" ? "new-password" : "current-password";
+    $("#auth-lead").textContent = lead || (mode === "signup" ? "Create a free account to keep your projects on every device." : "Sign in to keep your projects on every device.");
+    $("#auth-error").classList.add("hidden");
+    open("#auth-modal");
+    setTimeout(() => (mode === "signup" ? $("#auth-name") : $("#auth-email")).focus(), 30);
+  }
+  $("#signin-btn").onclick = () => openAuth("login");
+  $$(".auth-tab").forEach((b) => (b.onclick = () => openAuth(b.dataset.mode)));
+
+  $("#auth-form").addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const btn = $("#auth-submit");
+    btn.disabled = true;
+    $("#auth-error").classList.add("hidden");
+    try {
+      const body = { email: $("#auth-email").value.trim(), password: $("#auth-password").value, name: $("#auth-name").value.trim() };
+      const { user } = await api("POST", authMode === "signup" ? "/api/auth/signup" : "/api/auth/login", body);
+      $("#auth-password").value = "";
+      closeAll();
+      await setUser(user);
+      toast(authMode === "signup" ? `Welcome, ${user.name}! Your projects will now be saved.` : `Signed in as ${user.name}`);
+      if (state.project && !state.project.serverId) cloudSave(state.project, "Saved after signing in");
+    } catch (err) {
+      $("#auth-error").textContent = err.message;
+      $("#auth-error").classList.remove("hidden");
+    } finally {
+      btn.disabled = false;
+    }
+  });
+
+  $("#account-btn").onclick = (e) => { e.stopPropagation(); $("#account-menu").classList.toggle("hidden"); };
+  document.addEventListener("click", () => {
+    $("#account-menu").classList.add("hidden");
+    $("#versions-menu").classList.add("hidden");
+  });
+  $("#account-menu").addEventListener("click", async (e) => {
+    const act = e.target.closest("[data-acc]")?.dataset.acc;
+    if (!act) return;
+    if (act === "projects") { open("#history"); renderDrawer(); }
+    else if (act === "settings") { $("#profile-name").value = state.user?.name || ""; open("#settings-modal"); }
+    else if (act === "signout") {
+      try { await api("POST", "/api/auth/logout"); } catch { /* signed out locally anyway */ }
+      if (state.project) { delete state.project.serverId; delete state.project.serverVersions; }
+      await setUser(null);
+      toast("Signed out");
+    }
+  });
+
+  $("#profile-form").addEventListener("submit", async (e) => {
+    e.preventDefault();
+    try {
+      const { name } = await api("PUT", "/api/auth/profile", { name: $("#profile-name").value.trim() });
+      state.user.name = name;
+      $("#account-name").textContent = name;
+      $("#avatar").textContent = name[0].toUpperCase();
+      toast("Name saved");
+    } catch (err) { toast(err.message, "error"); }
+  });
+  $("#password-form").addEventListener("submit", async (e) => {
+    e.preventDefault();
+    try {
+      await api("POST", "/api/auth/password", { current: $("#pw-current").value, next: $("#pw-next").value });
+      $("#pw-current").value = "";
+      $("#pw-next").value = "";
+      toast("Password changed. Other devices were signed out.");
+    } catch (err) { toast(err.message, "error"); }
+  });
+  $("#delete-form").addEventListener("submit", async (e) => {
+    e.preventDefault();
+    if (!confirm("Delete your account and every saved project permanently? This can't be undone.")) return;
+    try {
+      await api("POST", "/api/auth/delete", { password: $("#delete-password").value });
+      $("#delete-password").value = "";
+      closeAll();
+      if (state.project) { delete state.project.serverId; delete state.project.serverVersions; }
+      await setUser(null);
+      toast("Your account was deleted");
+    } catch (err) { toast(err.message, "error"); }
+  });
+
+  // ---------------- cloud projects ----------------
+  function stripForSave(p) {
+    const { build, serverId, serverVersions, _saveState, _saveError, ...rest } = p;
+    return { ...rest, build: build ? { ...build, jar: undefined } : null };
+  }
+
+  async function cloudSave(project, label) {
+    if (!state.user || !project) { renderSaveState(); return; }
+    project._saveState = "saving";
+    if (state.project === project) renderSaveState();
+    try {
+      const payload = { project: stripForSave(project), label };
+      const res = project.serverId
+        ? await api("PUT", `/api/projects/${project.serverId}`, payload)
+        : await api("POST", "/api/projects", payload);
+      if (!project.serverId) cloudCount++;
+      project.serverId = res.id;
+      project.serverVersions = res.versions;
+      project._saveState = "saved";
+    } catch (err) {
+      project._saveState = "error";
+      project._saveError = err.message;
+      if (err.status === 401) await setUser(null);
+    }
+    if (state.project === project) renderSaveState();
+    refreshCount();
+  }
+
+  function renderSaveState() {
+    const el = $("#save-state");
+    const p = state.project;
+    const versions = $("#versions-wrap");
+    versions.classList.add("hidden");
+    if (!p || !state.serverConfig?.accounts) { el.textContent = ""; return; }
+    if (!state.user) {
+      el.className = "save-state bad";
+      el.innerHTML = `Not saved · <button type="button" id="save-signin">Sign in to save</button>`;
+      $("#save-signin").onclick = () => openAuth("signup", "Create a free account to keep this project and see every version of it.");
+      return;
+    }
+    const s = p._saveState;
+    el.className = `save-state ${s === "saved" ? "ok" : s === "error" ? "bad" : ""}`;
+    el.textContent = s === "saving" ? "Saving…" : s === "error" ? `Not saved: ${p._saveError}` : p.serverId ? "✓ Saved to your account" : "";
+    if (p.serverVersions?.length) {
+      versions.classList.remove("hidden");
+      $("#versions-count").textContent = p.serverVersions.length;
+    }
+  }
+
+  $("#versions-btn").onclick = (e) => {
+    e.stopPropagation();
+    const p = state.project;
+    const menu = $("#versions-menu");
+    menu.innerHTML = (p?.serverVersions || []).map((v, i) => `
+      <button class="v-item ${i === 0 ? "current" : ""}" data-ver="${esc(v.id)}">
+        <span>${esc(v.label)}</span>
+        <small>${new Date(v.createdAt).toLocaleString()}${i === 0 ? " · current" : " · click to restore"}</small>
+      </button>`).join("") || `<div class="menu-info">No versions yet</div>`;
+    menu.classList.toggle("hidden");
+  };
+  $("#versions-menu").addEventListener("click", async (e) => {
+    const b = e.target.closest("[data-ver]");
+    const p = state.project;
+    if (!b || !p?.serverId || b.classList.contains("current")) return;
+    try {
+      const v = await api("GET", `/api/projects/${p.serverId}/versions/${b.dataset.ver}`);
+      const restored = { ...v.project, serverId: p.serverId, serverVersions: p.serverVersions, changed: [] };
+      restored.lastEdit = makeEdit(p.files, restored.files, `Restored "${v.label}"`);
+      restored.changed = restored.lastEdit.files.map((f) => f.path);
+      loadRequestIntoForm(restored);
+      showProject(restored, true, `Restored "${v.label}"`.slice(0, 190));
+      toast(`Restored "${v.label}"`);
+    } catch (err) { toast(err.message, "error"); }
+  });
+
+  async function renderDrawer() {
+    const list = $("#history-list");
+    const cta = $("#drawer-cta");
+    cta.classList.add("hidden");
+    if (!state.user) {
+      $("#drawer-title").textContent = "Recent projects (this device)";
+      $("#history-clear").classList.remove("hidden");
+      if (state.serverConfig?.accounts) {
+        cta.innerHTML = `<span>Sign in to keep projects on every device, with full version history.</span><button class="primary small" type="button" id="cta-signin">Sign in or create account</button>`;
+        cta.classList.remove("hidden");
+        $("#cta-signin").onclick = () => openAuth("signup");
+      }
+      renderLocalList();
+      return;
+    }
+    $("#drawer-title").textContent = "My projects";
+    $("#history-clear").classList.add("hidden");
+    list.innerHTML = `<div class="h-empty">Loading…</div>`;
+    let projects = [];
+    try {
+      projects = (await api("GET", "/api/projects")).projects;
+      cloudCount = projects.length;
+      refreshCount();
+    } catch (err) {
+      list.innerHTML = `<div class="h-empty">${esc(err.message)}</div>`;
+      return;
+    }
+    const imported = new Set(store.get("pm.imported", []));
+    const local = store.get("pm.history", []).filter((h) => !imported.has(h.createdAt));
+    if (local.length) {
+      cta.innerHTML = `<span>${local.length} project(s) on this device aren't in your account yet.</span><button class="secondary" type="button" id="cta-import">Add them to my account</button>`;
+      cta.classList.remove("hidden");
+      $("#cta-import").onclick = () => importLocal(local);
+    }
+    const q = $("#drawer-search").value.trim().toLowerCase();
+    const shown = projects.filter((p) => !q || `${p.title} ${p.summary}`.toLowerCase().includes(q));
+    const plat = (id) => PLATFORMS.find((x) => x.id === id)?.name || id;
+    list.innerHTML = shown.length ? shown.map((p) => `
+      <div class="h-row">
+        <button class="h-item" data-cloud="${esc(p.id)}">
+          <b>${esc(p.title)}${state.project?.serverId === p.id ? `<span class="h-badge">open</span>` : ""}</b>
+          <small>${esc(plat(p.platform))} · MC ${esc(p.mcVersion)} · ${p.fileCount} files · updated ${new Date(p.updatedAt).toLocaleString()}</small>
+          <small>${esc((p.summary || "").slice(0, 110))}${(p.summary || "").length > 110 ? "…" : ""}</small>
+        </button>
+        <span class="h-actions">
+          <button type="button" data-rename="${esc(p.id)}">Rename</button>
+          <button type="button" class="danger" data-delete="${esc(p.id)}">Delete</button>
+        </span>
+      </div>`).join("") : `<div class="h-empty">${projects.length ? "No projects match." : "No saved projects yet. Generate one and it's saved here automatically."}</div>`;
+  }
+  $("#drawer-search").addEventListener("input", () => (state.user ? renderDrawer() : renderLocalList()));
+
+  async function importLocal(local) {
+    const imported = store.get("pm.imported", []);
+    let ok = 0;
+    for (const h of local) {
+      try {
+        await api("POST", "/api/projects", { project: stripForSave(h), label: "Added from this device" });
+        imported.push(h.createdAt);
+        ok++;
+      } catch { /* skip projects that fail validation */ }
+    }
+    store.set("pm.imported", imported);
+    toast(`Added ${ok} project(s) to your account`);
+    renderDrawer();
+  }
+
+  $("#history-list").addEventListener("click", async (e) => {
+    const open_ = e.target.closest("[data-cloud]");
+    const rename = e.target.closest("[data-rename]");
+    const del = e.target.closest("[data-delete]");
+    try {
+      if (open_) {
+        const res = await api("GET", `/api/projects/${open_.dataset.cloud}`);
+        const project = { ...res.project, serverId: res.id, serverVersions: res.versions, _saveState: "saved", changed: [] };
+        loadRequestIntoForm(project);
+        showProject(project, false);
+        closeAll();
+      } else if (rename) {
+        const title = prompt("New name for this project:");
+        if (!title?.trim()) return;
+        await api("PATCH", `/api/projects/${rename.dataset.rename}`, { title: title.trim() });
+        renderDrawer();
+      } else if (del) {
+        if (!confirm("Delete this project and all of its versions permanently?")) return;
+        await api("DELETE", `/api/projects/${del.dataset.delete}`);
+        if (state.project?.serverId === del.dataset.delete) { delete state.project.serverId; delete state.project.serverVersions; renderSaveState(); }
+        toast("Project deleted");
+        renderDrawer();
+      }
+    } catch (err) { toast(err.message, "error"); }
+  });
+
+  // ---------------- changes (diff) ----------------
+  function makeEdit(beforeFiles, afterFiles, instruction) {
+    const before = new Map(beforeFiles.map((f) => [f.path, f.content]));
+    const after = new Map(afterFiles.map((f) => [f.path, f.content]));
+    const paths = [...new Set([...before.keys(), ...after.keys()])].filter((p) => before.get(p) !== after.get(p)).sort();
+    let budget = 600000;
+    const files = paths.map((path) => {
+      const b = before.get(path) ?? null;
+      const a = after.get(path) ?? null;
+      const size = (b?.length || 0) + (a?.length || 0);
+      budget -= size;
+      return budget > 0 ? { path, before: b, after: a } : { path, before: null, after: null, skipped: true, status: b == null ? "added" : a == null ? "deleted" : "changed" };
+    });
+    return { instruction, at: Date.now(), files };
+  }
+
+  function diffLines(oldText, newText) {
+    const A = oldText.split("\n");
+    const B = newText.split("\n");
+    let start = 0;
+    while (start < A.length && start < B.length && A[start] === B[start]) start++;
+    let endA = A.length - 1;
+    let endB = B.length - 1;
+    while (endA >= start && endB >= start && A[endA] === B[endB]) { endA--; endB--; }
+    const a = A.slice(start, endA + 1);
+    const b = B.slice(start, endB + 1);
+    const ops = [];
+    for (let i = 0; i < start; i++) ops.push({ t: " ", s: A[i], a: i + 1, b: i + 1 });
+    const n = a.length;
+    const m = b.length;
+    if (n * m > 4_000_000) {
+      a.forEach((s, i) => ops.push({ t: "-", s, a: start + i + 1, b: "" }));
+      b.forEach((s, j) => ops.push({ t: "+", s, a: "", b: start + j + 1 }));
+    } else {
+      const w = m + 1;
+      const dp = new Uint32Array((n + 1) * w);
+      for (let i = n - 1; i >= 0; i--) {
+        for (let j = m - 1; j >= 0; j--) {
+          dp[i * w + j] = a[i] === b[j] ? dp[(i + 1) * w + j + 1] + 1 : Math.max(dp[(i + 1) * w + j], dp[i * w + j + 1]);
+        }
+      }
+      let i = 0;
+      let j = 0;
+      while (i < n || j < m) {
+        if (i < n && j < m && a[i] === b[j]) { ops.push({ t: " ", s: a[i], a: start + i + 1, b: start + j + 1 }); i++; j++; }
+        else if (j < m && (i >= n || dp[i * w + j + 1] >= dp[(i + 1) * w + j])) { ops.push({ t: "+", s: b[j], a: "", b: start + j + 1 }); j++; }
+        else { ops.push({ t: "-", s: a[i], a: start + i + 1, b: "" }); i++; }
+      }
+    }
+    for (let k = endA + 1, l = endB + 1; k < A.length; k++, l++) ops.push({ t: " ", s: A[k], a: k + 1, b: l + 1 });
+    return ops;
+  }
+
+  function renderDiffs(project) {
+    const edit = project.lastEdit;
+    const tab = $('.tab[data-tab="changes"]');
+    if (!edit?.files?.length) {
+      tab.classList.add("hidden");
+      if (tab.classList.contains("active")) switchTab("files");
+      return;
+    }
+    tab.classList.remove("hidden");
+    $("#changes-count").textContent = edit.files.length;
+    const CONTEXT = 3;
+    const parts = [`<div class="diff-summary">“${esc(edit.instruction)}” · ${new Date(edit.at).toLocaleString()} · ${edit.files.length} file(s)</div>`];
+    for (const f of edit.files) {
+      if (f.skipped) {
+        parts.push(`<div class="diff"><div class="diff-head"><span>${esc(f.path)}</span><span>${f.status}</span></div><div class="diff-note">Too large to show here.</div></div>`);
+        continue;
+      }
+      const ops = diffLines(f.before ?? "", f.after ?? "").filter((o, i, all) => !(f.before == null && o.t === "-" && o.s === "") && !(f.after == null && o.t === "+" && o.s === ""));
+      const adds = ops.filter((o) => o.t === "+").length;
+      const dels = ops.filter((o) => o.t === "-").length;
+      const show = new Array(ops.length).fill(false);
+      ops.forEach((o, i) => {
+        if (o.t !== " ") for (let k = Math.max(0, i - CONTEXT); k <= Math.min(ops.length - 1, i + CONTEXT); k++) show[k] = true;
+      });
+      let html = "";
+      let hidden = 0;
+      let rendered = 0;
+      ops.forEach((o, i) => {
+        if (!show[i]) { hidden++; return; }
+        if (hidden) { html += `<div class="diff-gap">⋯ ${hidden} unchanged line(s)</div>`; hidden = 0; }
+        if (rendered++ > 1500) return;
+        html += `<div class="diff-line ${o.t === "+" ? "add" : o.t === "-" ? "del" : ""}"><span>${o.a}</span><span>${o.b}</span><span>${o.t === " " ? "" : o.t}</span><span>${esc(o.s)}</span></div>`;
+      });
+      if (hidden) html += `<div class="diff-gap">⋯ ${hidden} unchanged line(s)</div>`;
+      const status = f.before == null ? "new file" : f.after == null ? "deleted" : "";
+      parts.push(`<div class="diff"><div class="diff-head"><span>${esc(f.path)}${status ? ` · ${status}` : ""}</span><span><span class="stat-add">+${adds}</span> <span class="stat-del">−${dels}</span></span></div><div class="diff-body">${html}</div></div>`);
+    }
+    $("#diffs").innerHTML = parts.join("");
+  }
 
   // ---------------- init ----------------
   $("#author").value = store.get("pm.author", "");

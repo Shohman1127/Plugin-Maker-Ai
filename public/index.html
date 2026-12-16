@@ -24,9 +24,19 @@
   </div>
   <div class="top-actions">
     <button class="icon-btn" id="import-btn" title="Import a project (.json)">Import</button>
-    <button class="icon-btn" id="history-btn" title="Your recent projects">History <span class="count" id="history-count">0</span></button>
+    <button class="icon-btn" id="history-btn" title="Your projects">Projects <span class="count" id="history-count">0</span></button>
     <button class="icon-btn" id="shortcuts-btn" title="Keyboard shortcuts">?</button>
     <button class="icon-btn" id="theme-btn" title="Toggle light/dark theme">Theme</button>
+    <button class="primary small hidden" id="signin-btn">Sign in</button>
+    <div class="menu hidden" id="account-wrap">
+      <button class="avatar-btn" id="account-btn" aria-haspopup="true"><span class="avatar" id="avatar">?</span><span id="account-name"></span> ▾</button>
+      <div class="menu-list hidden" id="account-menu">
+        <div class="menu-info" id="account-email"></div>
+        <button data-acc="projects">My projects</button>
+        <button data-acc="settings">Account settings</button>
+        <button data-acc="signout">Sign out</button>
+      </div>
+    </div>
     <input type="file" id="import-file" accept=".json,application/json" hidden>
   </div>
 </header>
@@ -88,6 +98,7 @@
           <span id="desc-count">0 / 6000</span>
           <span class="quality" id="desc-quality"></span>
         </div>
+        <div class="engine-note hidden" id="engine-note"></div>
         <div class="chips" id="quick-examples"></div>
         <div class="helpers">
           <span>Add to request:</span>
@@ -207,7 +218,7 @@
           </div>
         </details>
 
-        <details>
+        <details id="ai-settings">
           <summary>AI settings</summary>
           <div class="opt-row">
             <span class="opt-label">Creativity <b id="temp-val">0.2</b></span>
@@ -272,6 +283,11 @@
           <div class="badges" id="r-badges"></div>
         </div>
         <div class="result-actions">
+          <span class="save-state" id="save-state"></span>
+          <div class="menu hidden" id="versions-wrap">
+            <button class="ghost" id="versions-btn">Versions <span class="count" id="versions-count">0</span></button>
+            <div class="menu-list versions-list hidden" id="versions-menu"></div>
+          </div>
           <button class="secondary" id="dl-zip">Download ZIP</button>
           <button class="primary hidden" id="dl-jar">Download JAR</button>
           <div class="menu">
@@ -288,6 +304,7 @@
 
       <div class="tabs" role="tablist">
         <button class="tab active" data-tab="files">Files <span class="count" id="file-count">0</span></button>
+        <button class="tab hidden" data-tab="changes">Changes <span class="count" id="changes-count">0</span></button>
         <button class="tab" data-tab="plan">Plan</button>
         <button class="tab" data-tab="notes">Notes</button>
         <button class="tab" data-tab="log">Build log</button>
@@ -320,6 +337,7 @@
           </div>
         </div>
       </div>
+      <div class="tab-body hidden" data-body="changes"><div class="diffs" id="diffs"></div></div>
       <div class="tab-body md hidden" data-body="plan" id="plan"></div>
       <div class="tab-body md hidden" data-body="notes" id="notes"></div>
       <div class="tab-body hidden" data-body="log"><pre class="log" id="log">No build output yet.</pre></div>
@@ -350,11 +368,63 @@
   </div>
 </div>
 
+<!-- Sign in / sign up -->
+<div class="modal hidden" id="auth-modal" role="dialog" aria-modal="true" aria-label="Sign in">
+  <div class="modal-box">
+    <div class="modal-head">
+      <div class="auth-tabs">
+        <button class="auth-tab active" data-mode="login">Sign in</button>
+        <button class="auth-tab" data-mode="signup">Create account</button>
+      </div>
+      <button class="icon-btn" data-close>✕</button>
+    </div>
+    <form class="auth-form" id="auth-form">
+      <p class="muted auth-lead" id="auth-lead">Sign in to keep your projects on every device.</p>
+      <label class="field signup-only hidden"><span>Name</span><input id="auth-name" maxlength="40" autocomplete="nickname"></label>
+      <label class="field"><span>Email</span><input id="auth-email" type="email" required autocomplete="email"></label>
+      <label class="field"><span>Password</span><input id="auth-password" type="password" required minlength="8" autocomplete="current-password"></label>
+      <div class="auth-error hidden" id="auth-error"></div>
+      <button class="primary big" id="auth-submit">Sign in</button>
+      <p class="muted small-print signup-only hidden">Use at least 8 characters. Your password is stored hashed and never shown to anyone.</p>
+    </form>
+  </div>
+</div>
+
+<!-- Account settings -->
+<div class="modal hidden" id="settings-modal" role="dialog" aria-modal="true" aria-label="Account settings">
+  <div class="modal-box">
+    <div class="modal-head"><h3>Account settings</h3><button class="icon-btn" data-close>✕</button></div>
+    <div class="settings-body">
+      <form id="profile-form" class="settings-section">
+        <h4>Profile</h4>
+        <label class="field"><span>Name</span><input id="profile-name" maxlength="40"></label>
+        <button class="secondary">Save name</button>
+      </form>
+      <form id="password-form" class="settings-section">
+        <h4>Change password</h4>
+        <label class="field"><span>Current password</span><input id="pw-current" type="password" autocomplete="current-password"></label>
+        <label class="field"><span>New password</span><input id="pw-next" type="password" minlength="8" autocomplete="new-password"></label>
+        <button class="secondary">Change password</button>
+      </form>
+      <form id="delete-form" class="settings-section danger-zone">
+        <h4>Delete account</h4>
+        <p class="muted">Permanently deletes your account and every saved project. This can't be undone.</p>
+        <label class="field"><span>Password</span><input id="delete-password" type="password" autocomplete="current-password"></label>
+        <button class="ghost danger">Delete my account</button>
+      </form>
+    </div>
+  </div>
+</div>
+
 <!-- History drawer -->
 <aside class="drawer hidden" id="history" aria-label="History">
   <div class="drawer-head">
-    <h3>Recent projects</h3>
+    <h3 id="drawer-title">Recent projects</h3>
     <button class="icon-btn" data-close>✕</button>
+  </div>
+  <div class="drawer-tools">
+    <input class="tree-search" id="drawer-search" placeholder="Search projects…">
+    <div class="drawer-cta hidden" id="drawer-cta"></div>
   </div>
   <div class="drawer-list" id="history-list"></div>
   <button class="ghost danger full" id="history-clear">Clear history</button>

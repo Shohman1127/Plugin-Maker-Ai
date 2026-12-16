@@ -5,6 +5,11 @@ import {
 import { callAI, aiConfigured, AI_INFO } from "./lib/ai.js";
 import * as prompts from "./lib/prompts.js";
 import { mavenBuild, hasMaven } from "./lib/builder.js";
+import { initDb, dbEnabled } from "./lib/db.js";
+import { authRouter, sameOrigin } from "./lib/auth.js";
+import { projectsRouter } from "./lib/projects.js";
+import { generateProject, ENGINE_FEATURES } from "./lib/engine/index.js";
+import { VELOCITY_FEATURES } from "./lib/engine/velocity.js";
 
 const PORT = process.env.PORT || 3000;
 const REVIEW_PASS = process.env.REVIEW_PASS !== "false";
@@ -12,8 +17,29 @@ const BUILD_CHECK = process.env.BUILD_CHECK === "true";
 const BUILD_ATTEMPTS = Math.max(1, Number(process.env.BUILD_ATTEMPTS || 3));
 
 const app = express();
+app.set("trust proxy", 1);
+app.disable("x-powered-by");
+app.use((_req, res, next) => {
+  res.setHeader("X-Content-Type-Options", "nosniff");
+  res.setHeader("Referrer-Policy", "same-origin");
+  res.setHeader("X-Frame-Options", "DENY");
+  next();
+});
 app.use(express.json({ limit: "8mb" }));
 app.use(express.static("public", { extensions: ["html"] }));
+app.use("/api", sameOrigin);
+
+try {
+  if (await initDb()) console.log("Accounts enabled (database connected).");
+  else console.log("Accounts disabled: DATABASE_URL is not set.");
+} catch (e) {
+  console.error("Database setup failed; accounts disabled:", e.message);
+}
+
+const needDb = (_req, res, next) =>
+  dbEnabled() ? next() : res.status(503).json({ error: "Accounts aren't enabled on this server." });
+app.use("/api/auth", needDb, authRouter);
+app.use("/api/projects", needDb, projectsRouter);
 
 let mavenReady = false;
 if (BUILD_CHECK) {
@@ -171,7 +197,7 @@ async function buildStage(ctx, files, send, signal) {
       stage(send, "build", "done", `Compiled on attempt ${attempt}`);
       return { files: current, result: { status: "passed", jarName: r.jarName, jar: r.jar, attempts: attempt } };
     }
-    if (attempt === BUILD_ATTEMPTS) break;
+    if (attempt === BUILD_ATTEMPTS || !aiConfigured()) break;
     stage(send, "build", "active", `Fixing compile errors (attempt ${attempt})`);
     const out = await callAI(prompts.fixMessages(ctx, current, r.log), {
       signal, onDelta: reporter(send, "build"), temperature: 0.1,
@@ -245,9 +271,57 @@ async function refine(input, send, signal) {
   });
 }
 
+// ---------- built-in engine (no AI) ----------
+
+async function engineGenerate(input, send, signal) {
+  const ctx = await buildContext(input);
+  send({ type: "meta", versions: ctx.versions, identity: ctx.ident, engine: true });
+  stage(send, "plan", "active", "Reading your description");
+  const out = generateProject(ctx, input.engineText || input.description);
+  send({ type: "plan", text: out.plan });
+  stage(send, "plan", "done", `${out.features.length} feature(s) recognised${out.unknown.length ? `, ${out.unknown.length} part(s) not in the library` : ""}`);
+  stage(send, "write", "active", "Assembling tested modules");
+  let files = mergeFiles(ctx.buildFiles, out.files, [], ctx.locked);
+  stage(send, "write", "done", `${files.length} files assembled`);
+  const problems = staticChecks(ctx, files);
+  if (problems.length) {
+    send({ type: "log", text: `Automatic checks:\n${problems.map((p) => `- ${p}`).join("\n")}` });
+    stage(send, "review", "failed", `${problems.length} problem(s) found`);
+  } else {
+    stage(send, "review", "done", "Automatic checks passed");
+  }
+  const build = await buildStage(ctx, files, send, signal);
+  return { ctx, out, build };
+}
+
+async function engineGenerateRoute(input, send, signal) {
+  const { ctx, out, build } = await engineGenerate(input, send, signal);
+  send({
+    type: "result",
+    project: { files: build.files, notes: out.notes, plan: out.plan, build: build.result, versions: ctx.versions, changed: [], engine: true, unknown: out.unknown },
+  });
+}
+
+async function engineRefine(input, send, signal) {
+  const history = (input.history || []).join("\n");
+  input.engineText = [input.description, history, input.instruction].filter(Boolean).join("\n");
+  const { ctx, out, build } = await engineGenerate(input, send, signal);
+  const before = new Map(input.files.map((f) => [f.path, f.content]));
+  const changed = build.files.filter((f) => before.get(f.path) !== f.content && !ctx.locked.has(f.path)).map((f) => f.path);
+  const after = new Set(build.files.map((f) => f.path));
+  const deleted = input.files.map((f) => f.path).filter((p) => !after.has(p));
+  if (!changed.length && !deleted.length) {
+    throw new Error("That change didn't alter anything the engine knows how to build. Try naming a feature or a number, e.g. \"make the heal cooldown 30 seconds\" or \"remove homes\".");
+  }
+  send({
+    type: "result",
+    project: { files: build.files, notes: out.notes, plan: out.plan, build: build.result, versions: ctx.versions, changed, deleted, engine: true, unknown: out.unknown },
+  });
+}
+
 // ---------- routes ----------
 
-function streamRoute(prepare, runner) {
+function streamRoute(prepare, runner, engineRunner) {
   return async (req, res) => {
     let input;
     try {
@@ -255,12 +329,9 @@ function streamRoute(prepare, runner) {
     } catch (e) {
       return res.status(400).json({ error: e instanceof InputError ? e.message : "Bad request." });
     }
-    if (!aiConfigured()) {
-      return res.status(503).json({ error: "The AI isn't connected to this site yet. The owner needs to set AI_BASE_URL and AI_MODEL." });
-    }
     const stream = openStream(res);
     try {
-      await runner(input, stream.send, stream.signal);
+      await (aiConfigured() ? runner : engineRunner)(input, stream.send, stream.signal);
     } catch (e) {
       if (!stream.signal.aborted) {
         console.error("Pipeline failed:", e);
@@ -280,6 +351,9 @@ app.get("/api/config", (_req, res) => {
     model: AI_INFO.model || null,
     reviewPass: REVIEW_PASS,
     buildCheck: BUILD_CHECK && mavenReady,
+    accounts: dbEnabled(),
+    engine: !aiConfigured(),
+    engineFeatures: { bukkit: ENGINE_FEATURES, velocity: VELOCITY_FEATURES.map((f) => ({ id: f.id, title: f.title })) },
     platforms: Object.fromEntries(Object.entries(PLATFORMS).map(([k, v]) => [k, v.label])),
   });
 });
@@ -289,7 +363,7 @@ app.post("/api/generate", streamRoute((body) => {
   input.description = str(body?.description, 6000);
   if (input.description.length < 15) throw new InputError("Describe what it should do in at least 15 characters.");
   return input;
-}, generate));
+}, generate, engineGenerateRoute));
 
 app.post("/api/refine", streamRoute((body) => {
   const input = readCommon(body);
@@ -297,9 +371,11 @@ app.post("/api/refine", streamRoute((body) => {
   if (input.instruction.length < 3) throw new InputError("Describe the change you want.");
   input.files = readFiles(body?.files);
   input.plan = str(body?.plan, 20000);
+  input.description = str(body?.description, 6000);
+  input.history = Array.isArray(body?.history) ? body.history.map((h) => str(h, 4000)).slice(-50) : [];
   return input;
-}, refine));
+}, refine, engineRefine));
 
 app.listen(PORT, () => {
-  console.log(`Plugin Maker AI on http://localhost:${PORT} (AI ${aiConfigured() ? `model ${AI_INFO.model}` : "not configured"})`);
+  console.log(`Plugin Maker AI on http://localhost:${PORT} (${aiConfigured() ? `AI model ${AI_INFO.model}` : "built-in engine"})`);
 });
