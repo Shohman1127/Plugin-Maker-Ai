@@ -112,7 +112,7 @@ function readFiles(list) {
     if (!p || typeof f.content !== "string") throw new InputError("A project file is malformed.");
     total += f.content.length;
     if (total > 6_000_000) throw new InputError("The project is too large to edit.");
-    return { path: p, content: f.content };
+    return { path: p, content: f.content, ...(f.encoding === "base64" ? { encoding: "base64" } : {}), ...(f.executable ? { executable: true } : {}) };
   });
 }
 
@@ -279,8 +279,9 @@ async function engineGenerate(input, send, signal) {
   stage(send, "plan", "active", "Reading your description");
   const out = generateProject(ctx, input.engineText || input.description);
   send({ type: "plan", text: out.plan });
-  stage(send, "plan", "done", `${out.features.length} feature(s) recognised${out.unknown.length ? `, ${out.unknown.length} part(s) not in the library` : ""}`);
-  stage(send, "write", "active", "Assembling tested modules");
+  const built = out.features.length + (out.rules || 0);
+  stage(send, "plan", "done", `${built} part(s) understood${out.unknown.length ? `, ${out.unknown.length} couldn't be built` : ""}`);
+  stage(send, "write", "active", "Writing the code");
   let files = mergeFiles(ctx.buildFiles, out.files, [], ctx.locked);
   stage(send, "write", "done", `${files.length} files assembled`);
   const problems = staticChecks(ctx, files);

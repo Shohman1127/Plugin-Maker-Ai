@@ -89,27 +89,17 @@
 
       <!-- Request -->
       <div class="card">
-        <div class="card-title spread">
-          <span><span class="step">3</span> What should it do?</span>
-          <button type="button" class="link-btn" id="templates-btn">Browse templates</button>
-        </div>
-        <textarea id="desc" rows="8" maxlength="6000" placeholder="Describe the features, commands, items, abilities, numbers… The more detail, the better the result."></textarea>
+        <div class="card-title"><span class="step">3</span> What should it do?</div>
+        <textarea id="desc" rows="9" maxlength="6000" placeholder="Describe exactly what you want, one idea per sentence. For example:
+/smite &lt;player&gt; strikes lightning on the target. Admins only.
+When a player breaks diamond ore, give them 5 emeralds (20% chance).
+Every 10 minutes give everyone a golden apple.
+Disable fall damage."></textarea>
         <div class="desc-meta">
           <span id="desc-count">0 / 6000</span>
           <span class="quality" id="desc-quality"></span>
         </div>
-        <div class="engine-note hidden" id="engine-note"></div>
-        <div class="chips" id="quick-examples"></div>
-        <div class="helpers">
-          <span>Add to request:</span>
-          <button type="button" class="chip small" data-add="Include a command with subcommands and full tab completion.">Commands</button>
-          <button type="button" class="chip small" data-add="Add custom items with names, lore and persistent data tags.">Custom items</button>
-          <button type="button" class="chip small" data-add="Add per-player cooldowns shown live.">Cooldowns</button>
-          <button type="button" class="chip small" data-add="Add an admin command to give, reset and inspect player data.">Admin tools</button>
-          <button type="button" class="chip small" data-add="Track statistics per player and show them with a /stats command.">Stats</button>
-          <button type="button" class="chip small" data-add="Add a scoreboard sidebar that shows the player's progress.">Scoreboard</button>
-          <button type="button" class="chip small" data-add="Add particle and sound effects for every ability.">Effects</button>
-        </div>
+
       </div>
 
       <!-- Options -->
@@ -345,7 +335,6 @@
 
       <form class="refine" id="refine">
         <div class="refine-title">Change something <span class="muted" id="refine-sub">· the AI edits only what's needed</span></div>
-        <div class="chips" id="refine-chips"></div>
         <div class="refine-row">
           <textarea id="refine-text" rows="2" maxlength="4000" placeholder="e.g. Add a /heal reload command and make the cooldown 30 seconds"></textarea>
           <button type="submit" class="primary" id="refine-go">Apply</button>
@@ -355,18 +344,6 @@
   </section>
 </main>
 
-<!-- Templates modal -->
-<div class="modal hidden" id="templates-modal" role="dialog" aria-modal="true" aria-label="Templates">
-  <div class="modal-box wide">
-    <div class="modal-head">
-      <h3>Templates</h3>
-      <input class="modal-search" id="tpl-search" placeholder="Search templates…">
-      <button class="icon-btn" data-close>✕</button>
-    </div>
-    <div class="tpl-cats" id="tpl-cats"></div>
-    <div class="tpl-grid" id="tpl-grid"></div>
-  </div>
-</div>
 
 <!-- Sign in / sign up -->
 <div class="modal hidden" id="auth-modal" role="dialog" aria-modal="true" aria-label="Sign in">

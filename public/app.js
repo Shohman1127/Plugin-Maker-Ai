@@ -22,36 +22,6 @@
     effects: true, config: true, reloadCommand: true, guis: false, debug: false, bedrock: false,
     review: true, compile: true,
   };
-  const TEMPLATES = [
-    { cat: "Utility", platform: "paper", name: "Heal Plus", title: "Heal with cooldown", text: "A /heal command that fully heals the player, feeds them and clears negative potion effects. 60 second cooldown per player shown live. /heal <player> heals someone else (healplus.others). Players with healplus.bypass skip the cooldown. Level-up sound and heart particles on heal." },
-    { cat: "Utility", platform: "paper", name: "Homes", title: "Homes & teleports", text: "Players can /sethome <name>, /home <name>, /delhome <name> and /homes (clickable list). Max homes from permissions homes.limit.<n> (default 3). 3 second warmup that cancels if the player moves or takes damage, with a countdown. Homes saved per player and survive restarts." },
-    { cat: "Utility", platform: "paper", name: "Back", title: "/back after death", text: "/back teleports the player to where they last died or last teleported from. 30 second cooldown, 3 second warmup cancelled by movement. Shows death coordinates in chat when the player dies, clickable to run /back." },
-    { cat: "SMP", platform: "paper", name: "Lifesteal", title: "Lifesteal SMP", text: "Lifesteal: killing a player takes one heart from them and gives it to the killer. Max 20 hearts, min 1. Dying at 1 heart bans the player for 24 hours (configurable). /withdraw <amount> turns hearts into Heart items (nether star with a custom name and persistent data tag) that can be right-clicked to gain a heart. Admin: /lifesteal sethearts|addhearts|reset <player> [amount]." },
-    { cat: "SMP", platform: "paper", name: "Trust Claims", title: "Simple land claims", text: "Players claim chunks with /claim and unclaim with /unclaim. Max 16 chunks per player (configurable). Others can't break, place, open containers or hurt animals in claimed chunks unless trusted with /trust <player>. Shows an action bar message when entering a claim with the owner's name. /claims lists them." },
-    { cat: "SMP", platform: "paper", name: "Bounties", title: "Player bounties", text: "Players place bounties on others with /bounty <player> <amount of diamonds> (diamonds are taken from the inventory). Killing a player with a bounty pays the total to the killer and broadcasts it. /bounties shows the top 10 bounties in a GUI with player heads." },
-    { cat: "Combat", platform: "paper", name: "Combat Tag", title: "Combat logging", text: "When a player hits or is hit by another player they are tagged for 15 seconds (boss bar countdown). Tagged players can't use /spawn, /home, /tpa or ender pearls (configurable list). Logging out while tagged kills the player and drops their items. Tag clears on death." },
-    { cat: "Items", platform: "paper", name: "Mythic Weapons", title: "Custom weapons with abilities", text: "Five custom weapons given with /mweapons give <player> <weapon>: Frost Blade (right-click: slows and freezes nearby enemies for 3s, 20s cooldown), Thunder Axe (lightning on the target every 5th hit), Void Bow (arrows teleport the shooter to where they land, 10s cooldown), Blaze Scythe (sets enemies on fire and heals 1 heart per hit while burning), Wind Spear (right-click dash forward 8 blocks, 8s cooldown). Weapons use custom names, lore and persistent data tags; abilities have particles and sounds." },
-    { cat: "Items", platform: "paper", name: "Backpacks", title: "Backpacks", text: "Craftable backpack item (leather + chest recipe) that opens a 27-slot storage when right-clicked. Contents are saved per backpack (UUID in persistent data) and survive restarts. Prevent putting a backpack inside a backpack. Upgraded version with 54 slots crafted with a backpack + diamonds." },
-    { cat: "Minigames", platform: "paper", name: "Spleef", title: "Spleef arena", text: "Spleef minigame: admins set an arena region and lobby with /spleef setup. Players join with /spleef join; game starts at 2+ players after a 10s countdown. Players get a shovel that instantly breaks snow; last player standing wins. Arena floor regenerates after each round. Scoreboard shows players left." },
-    { cat: "Minigames", platform: "paper", name: "Parkour", title: "Parkour courses", text: "Parkour courses with start, checkpoints and finish pressure plates set by admins. Tracks each player's time with an action bar timer, saves personal bests and shows a top 10 leaderboard with /parkour top <course>. Falling into the void or lava sends players to the last checkpoint." },
-    { cat: "Economy", platform: "paper", name: "Coins", title: "Simple economy", text: "A coin economy: /balance, /pay <player> <amount>, /baltop (top 10). Admin /eco give|take|set <player> <amount>. Players earn coins for killing mobs (configurable per mob type). Balances saved and survive restarts." },
-    { cat: "Economy", platform: "paper", name: "Shop GUI", title: "Server shop", text: "A /shop GUI with categories (Blocks, Food, Tools, Redstone). Prices configurable per item. Left-click buys 1, shift-click buys 64. Sell items with /sell hand or /sell all. Uses an internal coin balance shown in the GUI title." },
-    { cat: "Fabric", platform: "fabric", name: "Double Ores", title: "Fabric: double ore drops", text: "Server-side Fabric mod: when a player mines an ore with a pickaxe there's a configurable 25% chance of double drops, with a small particle burst and sound. /doubleores chance <0-100> for ops changes it live and saves it to the config." },
-    { cat: "Fabric", platform: "fabric", name: "Grave Stones", title: "Fabric: graves", text: "Server-side Fabric mod: when a player dies, their items go into a chest at the death location instead of dropping. Only the owner can open it for the first 10 minutes. The player gets a message with the coordinates. Works in the Nether and End; never replaces bedrock or other block entities." },
-    { cat: "Fabric", platform: "fabric", name: "Mob Bounty", title: "Fabric: daily mob hunt", text: "Server-side Fabric mod: every real day a random hostile mob type becomes the 'Hunt Target'. Killing it gives XP and emeralds (configurable). /hunt shows today's target and the player's kills; /hunt top shows the leaderboard." },
-    { cat: "Proxy", platform: "velocity", name: "Lobby Command", title: "Velocity: /lobby", text: "/lobby and /hub send the player to the server named 'lobby' (configurable). Shows a message if already there or if the lobby is offline." },
-    { cat: "Proxy", platform: "velocity", name: "Staff Chat", title: "Velocity: staff chat", text: "/sc <message> sends a message to all staff (staffchat.use) across every server on the network, showing which server the sender is on. /sc toggle makes all your chat go to staff chat. Staff get notified when other staff join or leave the network." },
-  ];
-  const REFINE_CHIPS = [
-    "Make every number configurable",
-    "Add tab completion everywhere",
-    "Add a reload command",
-    "Add an admin GUI menu",
-    "Add sounds and particles",
-    "Translate all messages to Japanese",
-    "Save data across restarts",
-    "Add a help subcommand",
-  ];
   const STAGES = [
     { id: "plan", name: "Plan" },
     { id: "write", name: "Write" },
@@ -219,32 +189,6 @@
     else { q.textContent = "Great detail"; q.className = "quality good"; }
   }
   $("#desc").addEventListener("input", updateDescMeta);
-
-  $("#quick-examples").innerHTML = TEMPLATES.filter((t, i) => [0, 3, 7, 13, 16].includes(i))
-    .map((t) => `<button type="button" class="chip" data-tpl="${TEMPLATES.indexOf(t)}">${esc(t.title)}</button>`).join("");
-  $("#quick-examples").addEventListener("click", (e) => {
-    const b = e.target.closest("[data-tpl]");
-    if (b) useTemplate(TEMPLATES[+b.dataset.tpl]);
-  });
-  $$("[data-add]").forEach((b) => b.addEventListener("click", () => {
-    const d = $("#desc");
-    d.value = (d.value.trim() ? d.value.trim() + " " : "") + b.dataset.add;
-    updateDescMeta();
-    d.focus();
-  }));
-
-  function useTemplate(t) {
-    state.platform = engineBlocked(t.platform) ? "paper" : t.platform;
-    if (state.platform !== t.platform) toast("Fabric isn't in the built-in engine yet, so this template uses Paper.", "warn");
-    store.set("pm.platform", state.platform);
-    applyEngineMode();
-    $("#name").value = t.name;
-    $("#desc").value = t.text;
-    renderPlatforms();
-    updateDescMeta();
-    closeAll();
-    toast(`Loaded template: ${t.title}`);
-  }
 
   // ---------------- options ----------------
   function renderSwatches() {
@@ -510,12 +454,6 @@
     });
   }
 
-  $("#refine-chips").innerHTML = REFINE_CHIPS.map((c) => `<button type="button" class="chip small" data-refine="${esc(c)}">${esc(c)}</button>`).join("");
-  $("#refine-chips").addEventListener("click", (e) => {
-    const b = e.target.closest("[data-refine]");
-    if (b) { $("#refine-text").value = b.dataset.refine; $("#refine-text").focus(); }
-  });
-
   $("#cancel").onclick = () => state.running?.abort();
 
   // ---------------- result UI ----------------
@@ -571,7 +509,7 @@
     const req = project.request;
     const v = project.versions || {};
     const ident = project.identity || {};
-    const lines = project.files.reduce((n, f) => n + f.content.split("\n").length, 0);
+    const lines = project.files.reduce((n, f) => n + (f.encoding === "base64" ? 0 : f.content.split("\n").length), 0);
     const items = [
       ["Platform", PLATFORMS.find((p) => p.id === req.platform)?.name],
       ["Minecraft", req.mcVersion],
@@ -587,7 +525,7 @@
       ["Created", new Date(project.createdAt || Date.now()).toLocaleString()],
     ].filter(([, val]) => val !== undefined && val !== null && val !== "");
     $("#info").innerHTML = items.map(([k, val]) => `<div><small>${esc(k)}</small><b>${esc(val)}</b></div>`).join("") +
-      (req.platform === "fabric" ? `<div style="grid-column:1/-1"><small>Building Fabric mods</small><b style="font-family:inherit">Run <code>gradle wrapper</code> once (or copy gradlew from the Fabric template), then <code>./gradlew build</code>. The jar appears in build/libs.</b></div>` :
+      (req.platform === "fabric" ? `<div style="grid-column:1/-1"><small>Building Fabric mods</small><b style="font-family:inherit">Run <code>./gradlew build</code> (Windows: <code>gradlew.bat build</code>). The jar appears in build/libs. Put it and Fabric API in the server's mods folder.</b></div>` :
         `<div style="grid-column:1/-1"><small>Building</small><b style="font-family:inherit">Run <code>mvn package</code>. The jar appears in target/.</b></div>`);
   }
 
@@ -610,7 +548,7 @@
     const q = $("#tree-search").value.trim().toLowerCase();
     const files = p.files.filter((f) => !q || f.path.toLowerCase().includes(q));
     const changed = new Set(p.changed || []);
-    const lockedPaths = new Set(["pom.xml", "build.gradle", "settings.gradle", "gradle.properties"]);
+    const lockedPaths = new Set(["pom.xml", "build.gradle", "settings.gradle", "gradle.properties", "gradlew", "gradlew.bat", "gradle/wrapper/gradle-wrapper.jar", "gradle/wrapper/gradle-wrapper.properties"]);
     const fileHtml = (f, depth) => {
       const name = f.path.split("/").pop();
       const ext = name.includes(".") ? name.split(".").pop().toLowerCase() : "";
@@ -638,7 +576,7 @@
       return html;
     };
     $("#tree").innerHTML = files.length ? walk(buildTree(files), 0, "") : `<div class="h-empty">No files match</div>`;
-    const lines = p.files.reduce((n, f) => n + f.content.split("\n").length, 0);
+    const lines = p.files.reduce((n, f) => n + (f.encoding === "base64" ? 0 : f.content.split("\n").length), 0);
     const javaCount = p.files.filter((f) => f.path.endsWith(".java")).length;
     $("#tree-stats").textContent = `${p.files.length} files · ${javaCount} classes · ${lines.toLocaleString()} lines`;
   }
@@ -660,6 +598,11 @@
     const codeEl = $("#code");
     if (!file) { codeEl.textContent = ""; $("#gutter").textContent = ""; $("#v-path").textContent = ""; return; }
     $("#v-path").textContent = file.path;
+    if (file.encoding === "base64") {
+      codeEl.textContent = "Binary file (part of the Gradle wrapper). It's included in the ZIP download.";
+      $("#gutter").textContent = "";
+      return;
+    }
     const content = file.content.replace(/\n$/, "");
     const lang = langFor(file.path);
     try {
@@ -686,7 +629,7 @@
 
   $("#copy").onclick = async () => {
     const f = state.project?.files.find((x) => x.path === state.selected);
-    if (!f) return;
+    if (!f || f.encoding === "base64") return;
     try { await navigator.clipboard.writeText(f.content); toast(`Copied ${f.path.split("/").pop()}`); }
     catch { toast("Couldn't copy. Select the text and copy it manually.", "error"); }
   };
@@ -715,9 +658,14 @@
     if (!window.JSZip) { toast("ZIP library didn't load. Check your connection.", "error"); return; }
     const zip = new JSZip();
     const folder = zip.folder(projectSlug());
-    for (const f of p.files) folder.file(f.path, f.content);
+    for (const f of p.files) {
+      folder.file(f.path, f.content, {
+        base64: f.encoding === "base64",
+        unixPermissions: f.executable ? "755" : "644",
+      });
+    }
     folder.file("README.md", `# ${p.identity?.displayName || p.request.name}\n\n${p.notes || ""}\n\n## Original request\n\n${p.description || ""}\n`);
-    const blob = await zip.generateAsync({ type: "blob" });
+    const blob = await zip.generateAsync({ type: "blob", platform: "UNIX" });
     download(`${projectSlug()}.zip`, blob);
     toast("ZIP downloaded");
   }
@@ -737,7 +685,7 @@
     const p = state.project;
     if (!act || !p) return;
     if (act === "copy-all") {
-      const text = p.files.map((f) => `// ===== ${f.path} =====\n${f.content}`).join("\n");
+      const text = p.files.filter((f) => f.encoding !== "base64").map((f) => `// ===== ${f.path} =====\n${f.content}`).join("\n");
       try { await navigator.clipboard.writeText(text); toast("Copied all files"); } catch { toast("Couldn't copy", "error"); }
     } else if (act === "export") {
       const { build, ...rest } = p;
@@ -840,26 +788,6 @@
   $("#history-btn").onclick = () => { open("#history"); renderDrawer(); };
   $("#shortcuts-btn").onclick = () => open("#shortcuts-modal");
 
-  let tplCat = "All";
-  function renderTemplates() {
-    const cats = ["All", ...new Set(TEMPLATES.map((t) => t.cat))];
-    $("#tpl-cats").innerHTML = cats.map((c) => `<button class="chip ${c === tplCat ? "active" : ""}" data-cat="${c}">${c}</button>`).join("");
-    const q = $("#tpl-search").value.trim().toLowerCase();
-    const list = TEMPLATES.map((t, i) => ({ t, i }))
-      .filter(({ t }) => (tplCat === "All" || t.cat === tplCat) && (!q || (t.title + t.text + t.cat).toLowerCase().includes(q)));
-    $("#tpl-grid").innerHTML = list.map(({ t, i }) => {
-      const p = PLATFORMS.find((x) => x.id === t.platform);
-      return `<button class="tpl" data-tpl="${i}">
-        <span class="tpl-top"><b>${esc(t.title)}</b><span class="tag" style="background:${p.color}22;color:${p.color}">${p.name}</span></span>
-        <p>${esc(t.text)}</p>
-      </button>`;
-    }).join("") || `<div class="h-empty">No templates match.</div>`;
-  }
-  $("#templates-btn").onclick = () => { renderTemplates(); open("#templates-modal"); $("#tpl-search").focus(); };
-  $("#tpl-search").addEventListener("input", renderTemplates);
-  $("#tpl-cats").addEventListener("click", (e) => { const c = e.target.closest("[data-cat]"); if (c) { tplCat = c.dataset.cat; renderTemplates(); } });
-  $("#tpl-grid").addEventListener("click", (e) => { const b = e.target.closest("[data-tpl]"); if (b) useTemplate(TEMPLATES[+b.dataset.tpl]); });
-
   // ---------------- keyboard ----------------
   document.addEventListener("keydown", (e) => {
     const mod = e.ctrlKey || e.metaKey;
@@ -896,71 +824,21 @@
 
 
   // ---------------- built-in engine mode ----------------
-  const FEATURE_SNIPPETS = {
-    heal: "A /heal and /feed command with a 60 second cooldown.",
-    fly: "/fly toggles flight for admins.",
-    homes: "Players can /sethome, /home and /delhome with up to 3 homes and a 3 second warmup.",
-    spawn: "/spawn and /setspawn, new players start at spawn.",
-    back: "/back returns you to where you died, 30 second cooldown.",
-    tpa: "/tpa teleport requests that expire after 60 seconds.",
-    warps: "Server warps with /warp, /warps and /setwarp.",
-    kits: "Kits with /kit and a 1 day cooldown.",
-    lifesteal: "Lifesteal: killing a player steals a heart. Max 20 hearts, start with 10 hearts, banned for 24 hours when eliminated.",
-    economy: "An economy with coins: start with 100 coins, 2 coins per mob kill, /pay and /baltop.",
-    combat: "Combat tag for 15 seconds that blocks /spawn and /home, and combat loggers die.",
-    items: "Custom weapons: Frost Blade (right-click: freezes nearby enemies for 3s, 20s cooldown), Thunder Axe (lightning on the target every 5th hit).",
-    doubledrops: "25% chance of double ore drops.",
-    join: "Welcome message and title on join, plus a first-join broadcast.",
-    announcer: "Announce \"&aJoin our Discord!\" every 10 minutes.",
-    stats: "Track kills, deaths and kill streaks with a scoreboard.",
-    bounties: "Bounties paid in diamonds with /bounty and /bounties.",
-    graves: "Death chests that only the owner can open for 10 minutes.",
-    staffchat: "Staff chat with /sc.",
-    lobby: "/lobby and /hub send players to the server named lobby.",
-  };
-
-  const ENGINE_REFINE_CHIPS = [
-    "Add homes with a 3 second warmup",
-    "Add an economy with coins",
-    "Add kill stats with a scoreboard",
-    "Add death chests",
-    "Add a 15 second combat tag",
-    "Add bounties",
-    "Make the cooldown 30 seconds",
-  ];
-
-  function engineBlocked(platform) {
-    return !!state.serverConfig?.engine && platform === "fabric";
+  function engineBlocked() {
+    return false;
   }
 
   function applyEngineMode() {
-    const cfg = state.serverConfig;
-    const engine = !!cfg?.engine;
+    const engine = !!state.serverConfig?.engine;
     $("#ai-settings").classList.toggle("hidden", engine);
-    const note = $("#engine-note");
-    if (!engine) { note.classList.add("hidden"); return; }
-    $("#hero-sub").textContent = "Complete Paper, Spigot and Velocity plugins, assembled from tested modules that compile. Every number and message is configurable.";
-    $("#refine-sub").textContent = "· e.g. “make the heal cooldown 10 seconds”, “add homes” or “remove fly”";
-    $("#how").innerHTML = `<li><b>Read</b>: finds the features in your description and their numbers (cooldowns, limits, chances, item abilities).</li>
-      <li><b>Assemble</b>: builds the plugin from tested, compile-checked Java modules in your package.</li>
-      <li><b>Check</b>: automatic checks on plugin.yml, packages and commands.</li>
-      <li><b>Report</b>: lists anything in your request that isn't in the library yet.</li>`;
-    $("#refine-chips").innerHTML = ENGINE_REFINE_CHIPS.map((c) => `<button type="button" class="chip small" data-refine="${esc(c)}">${esc(c)}</button>`).join("");
-    const feats = state.platform === "velocity" ? cfg.engineFeatures.velocity : cfg.engineFeatures.bukkit;
-    note.innerHTML = `<b>Built-in engine:</b> builds from a library of tested, compile-checked features and tells you if part of your request isn't covered. Click a feature to add it:<br>` +
-      feats.map((f) => `<span class="feat" data-feat="${esc(f.id)}">${esc(f.title)}</span>`).join("");
-    note.classList.remove("hidden");
+    if (!engine) return;
+    $("#hero-sub").textContent = "Describe your plugin or mod in your own words. It's turned into complete Paper, Spigot, Fabric or Velocity code that compiles.";
+    $("#refine-sub").textContent = "· describe what to add, change or remove";
+    $("#how").innerHTML = `<li><b>Read</b>: every sentence becomes code: commands, “when this happens, do that” rules, restrictions and full systems like homes or lifesteal.</li>
+      <li><b>Build</b>: writes the Java classes, plugin.yml or fabric.mod.json, and a config where every number and message can be changed.</li>
+      <li><b>Check</b>: automatic checks on packages, commands and registrations.</li>
+      <li><b>Report</b>: tells you exactly which sentences it couldn't turn into code, so nothing is faked.</li>`;
   }
-  $("#engine-note").addEventListener("click", (e) => {
-    const f = e.target.closest("[data-feat]");
-    if (!f) return;
-    const snippet = FEATURE_SNIPPETS[f.dataset.feat];
-    if (!snippet) return;
-    const d = $("#desc");
-    d.value = (d.value.trim() ? d.value.trim() + "\n" : "") + snippet;
-    updateDescMeta();
-    d.focus();
-  });
 
   // ---------------- accounts ----------------
   async function api(method, url, body) {
@@ -1275,7 +1153,8 @@
   function makeEdit(beforeFiles, afterFiles, instruction) {
     const before = new Map(beforeFiles.map((f) => [f.path, f.content]));
     const after = new Map(afterFiles.map((f) => [f.path, f.content]));
-    const paths = [...new Set([...before.keys(), ...after.keys()])].filter((p) => before.get(p) !== after.get(p)).sort();
+    const binary = new Set([...beforeFiles, ...afterFiles].filter((f) => f.encoding === "base64").map((f) => f.path));
+    const paths = [...new Set([...before.keys(), ...after.keys()])].filter((p) => !binary.has(p) && before.get(p) !== after.get(p)).sort();
     let budget = 600000;
     const files = paths.map((path) => {
       const b = before.get(path) ?? null;
