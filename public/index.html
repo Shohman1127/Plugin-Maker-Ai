@@ -1,127 +1,386 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="en" data-theme="dark">
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Minecraft Plugin & Mod Generator</title>
-<style>
-  :root { --bg:#14161b; --panel:#1d2028; --line:#2c303a; --text:#e6e8ee; --muted:#9aa1b2; --accent:#4cc38a; --danger:#ff6b6b; }
-  * { box-sizing: border-box; }
-  body { margin:0; font-family: system-ui, sans-serif; background:var(--bg); color:var(--text); }
-  main { max-width: 960px; margin: 0 auto; padding: 32px 20px 64px; }
-  h1 { margin: 0 0 6px; font-size: 28px; }
-  p.lead { margin: 0 0 24px; color: var(--muted); }
-  .panel { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 20px; }
-  label { display:block; font-weight:600; margin: 14px 0 6px; font-size: 14px; }
-  select, input, textarea { width:100%; padding:10px 12px; background:#101216; color:var(--text); border:1px solid var(--line); border-radius:6px; font: inherit; }
-  textarea { min-height: 160px; resize: vertical; }
-  .row { display:grid; grid-template-columns: 1fr 1fr; gap: 14px; }
-  button { margin-top: 18px; padding: 12px 18px; background: var(--accent); color:#0b1a12; border:0; border-radius:6px; font-weight:700; cursor:pointer; font-size: 15px; }
-  button:disabled { opacity:.5; cursor: wait; }
-  #status { margin-top: 12px; color: var(--muted); min-height: 20px; }
-  #status.error { color: var(--danger); }
-  #output { margin-top: 28px; display:none; }
-  .tabs { display:flex; flex-wrap:wrap; gap:6px; margin-bottom: 10px; }
-  .tab { background: var(--line); margin:0; padding:6px 10px; font-size:13px; color:var(--text); font-weight:500; }
-  .tab.active { background: var(--accent); color:#0b1a12; }
-  pre { background:#0c0e12; border:1px solid var(--line); border-radius:8px; padding:14px; overflow:auto; max-height: 520px; font-size: 13px; line-height: 1.5; margin: 0; }
-  .notes { margin-top: 14px; white-space: pre-wrap; color: var(--muted); font-size: 14px; }
-  @media (max-width: 640px) { .row { grid-template-columns: 1fr; } }
-</style>
+<title>Plugin Maker AI · Minecraft plugins and mods from a description</title>
+<meta name="description" content="Describe a Minecraft plugin or mod and get a complete, ready-to-build project for Paper, Spigot, Fabric or Velocity.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+<link id="hl-theme" rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/styles/github-dark.min.css">
+<link rel="stylesheet" href="/style.css">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Crect width='16' height='16' rx='3' fill='%233ddc84'/%3E%3Crect x='4' y='4' width='3' height='3' fill='%230b1a12'/%3E%3Crect x='9' y='4' width='3' height='3' fill='%230b1a12'/%3E%3Crect x='6' y='8' width='4' height='4' fill='%230b1a12'/%3E%3C/svg%3E">
 </head>
 <body>
-<main>
-  <h1>Minecraft Plugin & Mod Generator</h1>
-  <p class="lead">Describe the plugin or mod you want. The generator writes the project files for you.</p>
+<header class="topbar">
+  <div class="brand">
+    <span class="logo" aria-hidden="true"><i></i><i></i><i></i></span>
+    <span>Plugin Maker <b>AI</b></span>
+  </div>
+  <div class="top-status">
+    <span class="pill" id="ai-pill"><span class="dot"></span><span id="ai-pill-text">Connecting…</span></span>
+    <span class="pill subtle" id="build-pill" title="Server-side compile check">Compile check: …</span>
+  </div>
+  <div class="top-actions">
+    <button class="icon-btn" id="import-btn" title="Import a project (.json)">Import</button>
+    <button class="icon-btn" id="history-btn" title="Your recent projects">History <span class="count" id="history-count">0</span></button>
+    <button class="icon-btn" id="shortcuts-btn" title="Keyboard shortcuts">?</button>
+    <button class="icon-btn" id="theme-btn" title="Toggle light/dark theme">Theme</button>
+    <input type="file" id="import-file" accept=".json,application/json" hidden>
+  </div>
+</header>
 
-  <form id="form" class="panel">
-    <div class="row">
-      <div>
-        <label for="platform">Platform</label>
-        <select id="platform" name="platform">
-          <option value="paper">Paper plugin</option>
-          <option value="fabric">Fabric mod</option>
-        </select>
-      </div>
-      <div>
-        <label for="mcVersion">Minecraft version</label>
-        <input id="mcVersion" name="mcVersion" value="1.21.4" placeholder="1.21.4" required>
-      </div>
+<main class="layout">
+  <!-- ============ LEFT: builder ============ -->
+  <section class="builder" aria-label="Project builder">
+    <div class="hero">
+      <h1>Describe it. Get a working plugin.</h1>
+      <p>Full source code for Paper, Spigot, Fabric and Velocity. Planned, written, reviewed and checked by the AI.</p>
     </div>
 
-    <label for="description">What should it do?</label>
-    <textarea id="description" name="description" placeholder="Example: A plugin that adds a /heal command with a 60 second cooldown per player. Shows a title message when used and plays a level-up sound." required></textarea>
+    <form id="form" autocomplete="off" novalidate>
+      <!-- Platform -->
+      <div class="card">
+        <div class="card-title"><span class="step">1</span> Platform</div>
+        <div class="platforms" id="platforms" role="radiogroup"></div>
+      </div>
 
-    <button type="submit" id="submit">Generate project</button>
-    <div id="status"></div>
-  </form>
+      <!-- Basics -->
+      <div class="card">
+        <div class="card-title"><span class="step">2</span> Project</div>
+        <div class="grid grid-3">
+          <label class="field">
+            <span>Minecraft version</span>
+            <input id="mc" list="mc-list" value="1.21.11" inputmode="decimal" required>
+            <datalist id="mc-list"></datalist>
+          </label>
+          <label class="field">
+            <span>Project name</span>
+            <input id="name" placeholder="Heal Plus" maxlength="40">
+          </label>
+          <label class="field">
+            <span>Version</span>
+            <input id="version" value="1.0.0" maxlength="20">
+          </label>
+        </div>
+        <div class="grid grid-2">
+          <label class="field">
+            <span>Author</span>
+            <input id="author" placeholder="Your name" maxlength="40">
+          </label>
+          <label class="field">
+            <span>One-line summary <em>optional</em></span>
+            <input id="summary" placeholder="Heal command with cooldowns" maxlength="200">
+          </label>
+        </div>
+        <div class="identity" id="identity"></div>
+      </div>
 
-  <section id="output">
-    <div class="tabs" id="tabs"></div>
-    <pre><code id="code"></code></pre>
-    <div class="notes" id="notes"></div>
+      <!-- Request -->
+      <div class="card">
+        <div class="card-title spread">
+          <span><span class="step">3</span> What should it do?</span>
+          <button type="button" class="link-btn" id="templates-btn">Browse templates</button>
+        </div>
+        <textarea id="desc" rows="8" maxlength="6000" placeholder="Describe the features, commands, items, abilities, numbers… The more detail, the better the result."></textarea>
+        <div class="desc-meta">
+          <span id="desc-count">0 / 6000</span>
+          <span class="quality" id="desc-quality"></span>
+        </div>
+        <div class="chips" id="quick-examples"></div>
+        <div class="helpers">
+          <span>Add to request:</span>
+          <button type="button" class="chip small" data-add="Include a command with subcommands and full tab completion.">Commands</button>
+          <button type="button" class="chip small" data-add="Add custom items with names, lore and persistent data tags.">Custom items</button>
+          <button type="button" class="chip small" data-add="Add per-player cooldowns shown live.">Cooldowns</button>
+          <button type="button" class="chip small" data-add="Add an admin command to give, reset and inspect player data.">Admin tools</button>
+          <button type="button" class="chip small" data-add="Track statistics per player and show them with a /stats command.">Stats</button>
+          <button type="button" class="chip small" data-add="Add a scoreboard sidebar that shows the player's progress.">Scoreboard</button>
+          <button type="button" class="chip small" data-add="Add particle and sound effects for every ability.">Effects</button>
+        </div>
+      </div>
+
+      <!-- Options -->
+      <div class="card options">
+        <div class="card-title spread">
+          <span><span class="step">4</span> Options</span>
+          <span class="option-actions">
+            <button type="button" class="link-btn" id="save-defaults">Save as my defaults</button>
+            <button type="button" class="link-btn" id="reset-options">Reset</button>
+          </span>
+        </div>
+
+        <details open>
+          <summary>Scope &amp; style</summary>
+          <div class="opt-row">
+            <span class="opt-label">Depth</span>
+            <div class="seg" data-opt="complexity">
+              <button type="button" data-v="simple">Simple</button>
+              <button type="button" data-v="standard">Standard</button>
+              <button type="button" data-v="advanced">Advanced</button>
+            </div>
+          </div>
+          <div class="opt-row">
+            <span class="opt-label">Show timers on</span>
+            <div class="seg" data-opt="feedback">
+              <button type="button" data-v="chat">Chat</button>
+              <button type="button" data-v="actionbar">Action bar</button>
+              <button type="button" data-v="title">Title</button>
+              <button type="button" data-v="bossbar">Boss bar</button>
+            </div>
+          </div>
+          <div class="grid grid-2">
+            <label class="field">
+              <span>Message language</span>
+              <select id="opt-language">
+                <option>English</option><option>Japanese</option><option>Spanish</option><option>Portuguese</option>
+                <option>French</option><option>German</option><option>Korean</option><option>Chinese (Simplified)</option>
+                <option>Russian</option><option>Italian</option><option>Turkish</option><option>Indonesian</option>
+              </select>
+            </label>
+            <label class="field">
+              <span>Chat prefix</span>
+              <input id="opt-prefix" placeholder="[Heal] " maxlength="60">
+            </label>
+          </div>
+          <div class="opt-row">
+            <span class="opt-label">Primary color</span>
+            <div class="swatches" data-opt="primaryColor"></div>
+          </div>
+          <div class="opt-row">
+            <span class="opt-label">Accent color</span>
+            <div class="swatches" data-opt="accentColor"></div>
+          </div>
+          <div class="preview-line" id="msg-preview"></div>
+          <div class="opt-row">
+            <span class="opt-label">Code comments</span>
+            <div class="seg" data-opt="comments">
+              <button type="button" data-v="none">Minimal</button>
+              <button type="button" data-v="some">Normal</button>
+              <button type="button" data-v="detailed">Teach me</button>
+            </div>
+          </div>
+        </details>
+
+        <details open>
+          <summary>Features</summary>
+          <div class="toggles">
+            <label class="toggle"><input type="checkbox" id="opt-effects" checked><span></span>Sounds &amp; particles</label>
+            <label class="toggle"><input type="checkbox" id="opt-config" checked><span></span>Config file</label>
+            <label class="toggle"><input type="checkbox" id="opt-reload" checked><span></span>Reload command</label>
+            <label class="toggle"><input type="checkbox" id="opt-guis"><span></span>Inventory GUI menus</label>
+            <label class="toggle"><input type="checkbox" id="opt-debug"><span></span>Debug logging</label>
+            <label class="toggle"><input type="checkbox" id="opt-bedrock"><span></span>Bedrock-friendly (Geyser)</label>
+          </div>
+          <div class="opt-row">
+            <span class="opt-label">Save player data</span>
+            <div class="seg" data-opt="persistence">
+              <button type="button" data-v="none">Don't save</button>
+              <button type="button" data-v="yaml">YAML file</button>
+              <button type="button" data-v="json">JSON file</button>
+            </div>
+          </div>
+          <div class="opt-row fabric-only">
+            <span class="opt-label">Fabric side</span>
+            <div class="seg" data-opt="environment">
+              <button type="button" data-v="server">Server only</button>
+              <button type="button" data-v="both">Client + server</button>
+            </div>
+          </div>
+        </details>
+
+        <details>
+          <summary>Permissions</summary>
+          <div class="grid grid-2">
+            <label class="field">
+              <span>Permission prefix</span>
+              <input id="opt-permprefix" placeholder="healplus" maxlength="40">
+            </label>
+            <div class="field">
+              <span>Player commands allowed for</span>
+              <div class="seg" data-opt="defaultPermission">
+                <button type="button" data-v="everyone">Everyone</button>
+                <button type="button" data-v="op">Ops only</button>
+              </div>
+            </div>
+          </div>
+        </details>
+
+        <details>
+          <summary>AI settings</summary>
+          <div class="opt-row">
+            <span class="opt-label">Creativity <b id="temp-val">0.2</b></span>
+            <input type="range" id="opt-temp" min="0" max="1" step="0.05" value="0.2">
+          </div>
+          <div class="toggles">
+            <label class="toggle"><input type="checkbox" id="opt-review" checked><span></span>Full AI code review</label>
+            <label class="toggle"><input type="checkbox" id="opt-compile" checked><span></span>Compile check (Maven)</label>
+          </div>
+          <label class="field">
+            <span>Extra instructions for the AI</span>
+            <textarea id="opt-extra" rows="3" maxlength="2000" placeholder="Anything else: coding style, naming, specific mechanics, balancing…"></textarea>
+          </label>
+        </details>
+      </div>
+
+      <div class="generate-bar">
+        <div class="summary-chips" id="summary-chips"></div>
+        <button type="submit" class="primary big" id="go">
+          <span>Generate project</span><kbd>Ctrl ↵</kbd>
+        </button>
+      </div>
+    </form>
+  </section>
+
+  <!-- ============ RIGHT: output ============ -->
+  <section class="output" aria-label="Generated project">
+    <!-- progress -->
+    <div class="progress-card hidden" id="progress">
+      <div class="progress-head">
+        <div>
+          <div class="progress-title" id="progress-title">Generating…</div>
+          <div class="progress-sub"><span id="elapsed">0:00</span> · <span id="chars">0</span> characters written</div>
+        </div>
+        <button class="ghost danger" id="cancel">Cancel</button>
+      </div>
+      <div class="bar"><div class="bar-fill" id="bar-fill"></div></div>
+      <ol class="stages" id="stages"></ol>
+    </div>
+
+    <!-- empty state -->
+    <div class="empty" id="empty">
+      <div class="empty-art" aria-hidden="true">
+        <div class="cube"><i></i><i></i><i></i></div>
+      </div>
+      <h2>Your project will appear here</h2>
+      <p>Every generation runs four stages:</p>
+      <ul class="how">
+        <li><b>Plan</b>: features, commands, permissions and config with real numbers.</li>
+        <li><b>Write</b>: every Java class and resource file, in the right package.</li>
+        <li><b>Review</b>: automatic checks plus an AI review that fixes bugs.</li>
+        <li><b>Compile</b>: built with Maven and fixed until it compiles (when enabled).</li>
+      </ul>
+      <p class="muted">Then download a ZIP (or the finished JAR) and keep improving it with follow-up changes.</p>
+    </div>
+
+    <!-- result -->
+    <div class="result hidden" id="result">
+      <div class="result-head">
+        <div class="result-info">
+          <h2 id="r-title">Project</h2>
+          <div class="badges" id="r-badges"></div>
+        </div>
+        <div class="result-actions">
+          <button class="secondary" id="dl-zip">Download ZIP</button>
+          <button class="primary hidden" id="dl-jar">Download JAR</button>
+          <div class="menu">
+            <button class="ghost" id="more-btn" aria-haspopup="true">More ▾</button>
+            <div class="menu-list hidden" id="more-menu">
+              <button data-act="copy-all">Copy all files</button>
+              <button data-act="export">Export project (.json)</button>
+              <button data-act="regenerate">Generate again</button>
+              <button data-act="new">Start a new project</button>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="tabs" role="tablist">
+        <button class="tab active" data-tab="files">Files <span class="count" id="file-count">0</span></button>
+        <button class="tab" data-tab="plan">Plan</button>
+        <button class="tab" data-tab="notes">Notes</button>
+        <button class="tab" data-tab="log">Build log</button>
+        <button class="tab" data-tab="info">Versions</button>
+      </div>
+
+      <div class="tab-body" data-body="files">
+        <div class="files" id="files">
+          <aside class="tree-wrap">
+            <input class="tree-search" id="tree-search" placeholder="Search files…">
+            <nav class="tree" id="tree"></nav>
+            <div class="tree-stats" id="tree-stats"></div>
+          </aside>
+          <div class="viewer">
+            <div class="viewer-head">
+              <span class="v-path" id="v-path"></span>
+              <span class="v-tools">
+                <button class="tool" id="font-down" title="Smaller text">A−</button>
+                <button class="tool" id="font-up" title="Bigger text">A+</button>
+                <button class="tool" id="wrap" title="Toggle word wrap">Wrap</button>
+                <button class="tool" id="dl-file" title="Download this file">Save</button>
+                <button class="tool" id="copy" title="Copy this file">Copy</button>
+                <button class="tool" id="fullscreen" title="Fullscreen (F)">⤢</button>
+              </span>
+            </div>
+            <div class="code-wrap" id="code-wrap">
+              <div class="gutter" id="gutter" aria-hidden="true"></div>
+              <pre><code id="code" class="hljs"></code></pre>
+            </div>
+          </div>
+        </div>
+      </div>
+      <div class="tab-body md hidden" data-body="plan" id="plan"></div>
+      <div class="tab-body md hidden" data-body="notes" id="notes"></div>
+      <div class="tab-body hidden" data-body="log"><pre class="log" id="log">No build output yet.</pre></div>
+      <div class="tab-body hidden" data-body="info"><div class="info-grid" id="info"></div></div>
+
+      <form class="refine" id="refine">
+        <div class="refine-title">Change something <span class="muted">· the AI edits only what's needed</span></div>
+        <div class="chips" id="refine-chips"></div>
+        <div class="refine-row">
+          <textarea id="refine-text" rows="2" maxlength="4000" placeholder="e.g. Add a /heal reload command and make the cooldown 30 seconds"></textarea>
+          <button type="submit" class="primary" id="refine-go">Apply</button>
+        </div>
+      </form>
+    </div>
   </section>
 </main>
 
-<script>
-  const form = document.getElementById("form");
-  const statusEl = document.getElementById("status");
-  const submitBtn = document.getElementById("submit");
-  const output = document.getElementById("output");
-  const tabs = document.getElementById("tabs");
-  const codeEl = document.getElementById("code");
-  const notesEl = document.getElementById("notes");
+<!-- Templates modal -->
+<div class="modal hidden" id="templates-modal" role="dialog" aria-modal="true" aria-label="Templates">
+  <div class="modal-box wide">
+    <div class="modal-head">
+      <h3>Templates</h3>
+      <input class="modal-search" id="tpl-search" placeholder="Search templates…">
+      <button class="icon-btn" data-close>✕</button>
+    </div>
+    <div class="tpl-cats" id="tpl-cats"></div>
+    <div class="tpl-grid" id="tpl-grid"></div>
+  </div>
+</div>
 
-  function showFile(files, index) {
-    [...tabs.children].forEach((t, i) => t.classList.toggle("active", i === index));
-    codeEl.textContent = files[index].content;
-  }
+<!-- History drawer -->
+<aside class="drawer hidden" id="history" aria-label="History">
+  <div class="drawer-head">
+    <h3>Recent projects</h3>
+    <button class="icon-btn" data-close>✕</button>
+  </div>
+  <div class="drawer-list" id="history-list"></div>
+  <button class="ghost danger full" id="history-clear">Clear history</button>
+</aside>
 
-  function render(project) {
-    tabs.innerHTML = "";
-    project.files.forEach((file, i) => {
-      const btn = document.createElement("button");
-      btn.type = "button";
-      btn.className = "tab";
-      btn.textContent = file.path;
-      btn.addEventListener("click", () => showFile(project.files, i));
-      tabs.appendChild(btn);
-    });
-    notesEl.textContent = project.notes;
-    showFile(project.files, 0);
-    output.style.display = "block";
-  }
+<!-- Shortcuts modal -->
+<div class="modal hidden" id="shortcuts-modal" role="dialog" aria-modal="true" aria-label="Keyboard shortcuts">
+  <div class="modal-box">
+    <div class="modal-head"><h3>Keyboard shortcuts</h3><button class="icon-btn" data-close>✕</button></div>
+    <table class="keys">
+      <tr><td><kbd>Ctrl</kbd> + <kbd>Enter</kbd></td><td>Generate, or apply a change</td></tr>
+      <tr><td><kbd>Ctrl</kbd> + <kbd>S</kbd></td><td>Download ZIP</td></tr>
+      <tr><td><kbd>Ctrl</kbd> + <kbd>K</kbd></td><td>Search files</td></tr>
+      <tr><td><kbd>Alt</kbd> + <kbd>↑</kbd>/<kbd>↓</kbd></td><td>Previous / next file</td></tr>
+      <tr><td><kbd>F</kbd></td><td>Fullscreen code</td></tr>
+      <tr><td><kbd>Esc</kbd></td><td>Close dialogs, cancel generation</td></tr>
+    </table>
+  </div>
+</div>
 
-  form.addEventListener("submit", async (e) => {
-    e.preventDefault();
-    submitBtn.disabled = true;
-    statusEl.className = "";
-    statusEl.textContent = "Generating... this can take a minute.";
-    output.style.display = "none";
+<div class="backdrop hidden" id="backdrop"></div>
+<div class="toasts" id="toasts"></div>
 
-    const body = {
-      platform: form.platform.value,
-      mcVersion: form.mcVersion.value.trim(),
-      description: form.description.value.trim(),
-    };
-
-    try {
-      const res = await fetch("/api/generate", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(body),
-      });
-      const data = await res.json();
-      if (!res.ok) throw new Error(data.error || "Something went wrong.");
-      render(data);
-      statusEl.textContent = `Generated ${data.files.length} files.`;
-    } catch (err) {
-      statusEl.className = "error";
-      statusEl.textContent = err.message;
-    } finally {
-      submitBtn.disabled = false;
-    }
-  });
-</script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/highlight.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/languages/groovy.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
+<script src="/app.js"></script>
 </body>
 </html>
